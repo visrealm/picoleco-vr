@@ -76,6 +76,7 @@
 	CONST BOX_THUMB  = 8
 	CONST BOX_USB    = 9		' the USB symbol, three characters wide
 	CONST BOX_SEP    = 12		' thin horizontal line
+	CONST BOX_FOLDER = 13		' beside a directory's name
 
 	CONST LIST_TOP   = 3		' first list row
 
@@ -256,7 +257,7 @@ text_init:	PROCEDURE
 	SCREEN DISABLE
 	' characters 128-255: the same glyphs reversed (the highlight when there
 	' is only one colour pair for the whole screen)
-	DEFINE VRAM $0008, 96, box_glyphs
+	DEFINE VRAM $0008, 104, box_glyphs
 	IF vdp_type = VDP_TMS THEN
 		FOR #t = $0000 TO $03FF
 			VPOKE #t + $0400, VPEEK(#t) XOR $FF
@@ -348,7 +349,7 @@ draw_entry:	PROCEDURE
 	col = size_x : #src = #ent + ENT_SIZE : n = 6 : GOSUB line_mem
 	IF type_x THEN col = type_x : #src = #ent + ENT_TYPE : n = 8 : GOSUB line_mem
 	attr = ATTR_TEXT
-	IF flags AND 1 THEN attr = ATTR_DIR
+	IF flags AND 1 THEN attr = ATTR_DIR : lin(1) = BOX_FOLDER
 	IF flags AND 6 THEN attr = ATTR_DIM	' too big, or needs an SGM that is not there
 	IF cols = 80 THEN
 		c = PEEK(#ent + 15)		' what it wants of a Super Game Module
@@ -640,7 +641,7 @@ foot_40:	DATA BYTE "<L/R=Page>  <Button=Run/Open>",0
 vdp_pico:	DATA BYTE "PICO9918",0
 vdp_f18a:	DATA BYTE "F18A",0
 
-	' characters 1-12: window borders, scroll bar, USB plug (6 pixels wide)
+	' characters 1-13: window borders, scroll bar, USB plug (6 pixels wide)
 box_glyphs:
 	DATA BYTE $00,$00,$FC,$00,$FC,$00,$00,$00	' 1 horizontal
 	DATA BYTE $50,$50,$50,$50,$50,$50,$50,$50	' 2 vertical
@@ -654,6 +655,7 @@ box_glyphs:
 	DATA BYTE $0C,$1C,$20,$40,$FC,$08,$04,$00	' 10 its two branches
 	DATA BYTE $00,$00,$00,$30,$FC,$30,$C0,$C0	' 11 arrow head
 	DATA BYTE $00,$00,$00,$FC,$00,$00,$00,$00	' 12 thin line
+	DATA BYTE $00,$60,$F8,$88,$88,$88,$F8,$00	' 13 folder
 
 	' the list area as drawn by the cartridge (see render_list in coleco_cart.c)
 	ASM cvb_LIST_CHARS: EQU $C000
