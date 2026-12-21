@@ -834,11 +834,15 @@ static void render_detail(int numfile) {
 			detail_row(1, txt);
 			// title text after the header, if that is what is there
 			int n = 0;
-			while (n < 44 && hdr[0x24 + n] >= 32 && hdr[0x24 + n] < 127 && 0x24 + n < (int)sizeof(hdr)) n++;
+			while (n < (int)sizeof(hdr) - 0x24 && hdr[0x24 + n] >= 32 && hdr[0x24 + n] < 127) n++;
 			strcpy(txt, "Start:  $");
 			{ char *p = txt + strlen(txt); unsigned a = hdr[10] | (hdr[11] << 8);
 			  for (int i = 12; i >= 0; i -= 4) *p++ = hex[(a >> i) & 15]; *p = 0; }
-			if (n >= 4) { text_add(txt, "     Title: "); strncat(txt, (char *)&hdr[0x24], n); }
+			if (n >= 4) {
+				text_add(txt, "     Title: ");
+				char *p = txt + strlen(txt);
+				memcpy(p, &hdr[0x24], n); p[n] = 0;
+			}
 			detail_row(2, txt);
 		}
 		f_mount(0, "", 1);
