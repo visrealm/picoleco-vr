@@ -23,6 +23,14 @@ def main():
             shutil.copy(os.path.join(src, f), tmp)
         subprocess.check_call([os.path.join(tc, "cvbasic" + exe), "menu.bas", "menu.asm",
                                tc.replace(os.sep, "/") + "/"], cwd=tmp)
+        asm = os.path.join(tmp, "menu.asm")
+        with open(asm) as f:
+            text = f.read()
+        # CVBasic's own font, not the BIOS one
+        text = text.replace("INCLUDE_FONT_DATA: equ 0", "INCLUDE_FONT_DATA: equ 1", 1)
+        text = text.replace("    if SG1000+SMS+SVI+SORD+MEMOTECH+EINSTEIN+PV2000+NABU\n", "    if 1\n", 1)    # the table itself
+        with open(asm, "w") as f:
+            f.write(text)
         subprocess.check_call([os.path.join(tc, "gasm80" + exe), "menu.asm", "-o", "menu.rom"], cwd=tmp)
         rom = open(os.path.join(tmp, "menu.rom"), "rb").read()
     # (the image is used whole: its last bytes may be $FF data, not padding)
