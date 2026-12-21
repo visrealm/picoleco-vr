@@ -58,7 +58,7 @@ Firmware files are published on the repository's Releases page, not kept in the 
 releases, the `firmware-linux` artifact of the latest run under Actions is a current build, or build
 it yourself (see below).
 
-The first start formats the cart's storage if it holds no filesystem. The storage of a cart that ran
+The cart formats its storage the first time it is connected to a PC, if it holds no filesystem. The storage of a cart that ran
 the original firmware may not be readable: keep a copy of your ROMs.
 
 ## Using the cart
