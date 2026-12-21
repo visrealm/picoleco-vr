@@ -124,9 +124,11 @@ The method is from [mvancopp1's fork](https://github.com/mvancopp1/PiCOLECO) of 
 
 Off unless `big_roms=on` is set. A 512K or 1M MegaCart ROM does not fit in the Pico's memory, so it is
 read from the flash chip while it runs. For that the cart runs the flash chip at 120 MHz, faster than
-this firmware otherwise does, which has only been checked on one cart. USB keeps working, but a
-command sent from the PC while such a ROM runs can cost the game a late read, so expect the odd
-glitch if you do more than reset it. ROMs of 256K and less are not affected by the setting.
+this firmware otherwise does, which has only been checked on one cart. Such a ROM takes a second
+or two longer to start with a PC connected, while the cart waits until it can leave the flash chip
+to the game. USB keeps working. A kind of command the cart has not handled since the ROM started
+can cost the game a late read or two; the control panel's regular status checks do not. ROMs of
+256K and less are not affected by the setting.
 
 ## From the PC
 

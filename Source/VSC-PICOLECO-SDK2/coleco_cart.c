@@ -1141,6 +1141,9 @@ static void utoa_dec(char *dst, unsigned v) {    // sprintf("%d") without draggi
 // returns 1 when a game was started, 0 when we are still in the menu
 int cart_launch(const char *name);
 static void big_clock(bool on);
+static void big_wait(void);
+static void big_hold(void);
+static bool big_pending;
 
 int LoadGame(){
 	int numfile=ROM[0xf001]+fileda-1;
@@ -1316,6 +1319,7 @@ int cart_flashtest(uint32_t khz, uint32_t div, uint32_t dly, uint32_t passes, ui
 
 // Take the console away from whatever it is running and hold it in the park stub.
 static bool cart_park(void) {
+	big_pending = false;
 	core1_stop();
 	park_go = 0;
 	core1_start(core1_park);
@@ -1582,6 +1586,10 @@ int cart_usb_start(int size, int mapper) {
 int cart_restart(void) {
 	if (cart_state == CART_GAME) {
 		cart_park();
+		if (bankswitch == 6) {          // from flash: wait for the cache to settle again
+			big_hold();
+			return 0;
+		}
 		usb_sleep_ms(50);
 		return cart_unpark() ? 0 : 1;
 	}
@@ -1595,10 +1603,36 @@ int cart_restart(void) {
 // XIP cache, where a miss fetches 8 bytes and is late now and then: core1 reads
 // through the uncached alias of the flash, 4 bytes fetched per read, ~200ns.
 // The cache is left to the rest of the firmware, which runs from it without
-// touching the flash once it is warm, so USB stays up. (A command from the PC
-// brings in code that is not cached, and each such fetch can make one read of
-// the game late.)
-static bool big_fast;
+// touching the flash once it is warm, so USB stays up. A cache miss on core0
+// holds up core1's read (measured: 217ns alone, up to 433ns behind a miss, which
+// is too late), so the console is only let go once the cache has settled: see
+// big_wait(). After that, only something new from the PC (a command that has
+// not been used since the ROM started) can make a read of the game late.
+static bool big_fast, big_pending;
+static uint32_t big_miss;
+static absolute_time_t big_since, big_from;
+
+static inline uint32_t xip_misses(void) { return xip_ctrl_hw->ctr_acc - xip_ctrl_hw->ctr_hit; }
+
+// the console stays parked until big_wait() lets it go
+static void big_hold(void) {
+	big_miss = xip_misses();
+	big_since = big_from = get_absolute_time();
+	big_pending = true;
+}
+
+// (from cart_task) start the parked console once nothing has missed the cache
+// for a while: long enough to have seen the PC's regular traffic, if there is a PC
+static void big_wait(void) {
+	absolute_time_t now = get_absolute_time();
+	uint32_t m = xip_misses();
+	if (m != big_miss) { big_miss = m; big_since = now; }
+	if (absolute_time_diff_us(big_since, now) > (tud_mounted() ? 1500000 : 250000)
+	 || absolute_time_diff_us(big_from, now) > 6000000) {
+		big_pending = false;
+		cart_unpark();
+	}
+}
 static void __attribute__((noinline, section(".svc_code.bigclk"))) flash_clkdiv(uint32_t div) {
 	uint32_t ints = save_and_disable_interrupts();
 	ssi_hw->ssienr = 0; ssi_hw->baudr = div; ssi_hw->rx_sample_dly = 1; ssi_hw->ssienr = 1;
@@ -1630,7 +1664,8 @@ static int cart_big_start(int size) {
 	bankswitch = 6;
 	big_clock(true);
 	cart_state = CART_GAME;
-	return cart_unpark() ? 0 : 1;
+	big_hold();
+	return 0;
 }
 
 // "launch": start a ROM that is stored on the cart.
@@ -1798,5 +1833,6 @@ void cart_task(void)
 		return;
 	}
 
+	if (big_pending) big_wait();
 	if (cart_state == CART_MENU) menu_task();
 }
