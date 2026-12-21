@@ -171,6 +171,7 @@ static void cmd_info(void)
   kv("last_boot", i.booted);
   kv("error", i.error);
   kv("sgm", cart_sgm());
+  { int hw[4]; cart_hw(hw); kv("vdp", hw[0]); kv("vdp_version", hw[1]); kv("menu_rows", hw[2]); kv("free_kb", hw[3]); }
   kv("stack_free", stack_free());
   kv("core1_stack_free", cart_core1_stack_free());
   kv("usb_restarts", usb_restarts());

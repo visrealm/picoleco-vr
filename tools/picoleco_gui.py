@@ -68,7 +68,7 @@ class App:
         self.state = None
         self.dev_file, self.dev_stamp = None, None
         root.title("PiCOLECO")
-        root.minsize(620, 520)
+        root.minsize(680, 600)
 
         top = ttk.Frame(root, padding=8)
         top.pack(fill="x")
@@ -76,6 +76,15 @@ class App:
         self.status.pack(side="left")
         self.detail = ttk.Label(top, text="", foreground="#666")
         self.detail.pack(side="right")
+
+        hw = ttk.LabelFrame(root, text="Hardware", padding=8)
+        hw.pack(fill="x", padx=8, pady=(0, 8))
+        self.hw = {}
+        for i, (key, title) in enumerate((("console", "Console"), ("video", "Video"), ("sgm", "Super Game Module"),
+                                          ("cart", "Cart"), ("storage", "Storage"), ("boot", "Last start"))):
+            ttk.Label(hw, text=title + ":", foreground="#666").grid(row=i // 2, column=(i % 2) * 2, sticky="w", padx=(0, 6))
+            self.hw[key] = ttk.Label(hw, text="-", width=34)
+            self.hw[key].grid(row=i // 2, column=(i % 2) * 2 + 1, sticky="w", padx=(0, 12))
 
         con = ttk.LabelFrame(root, text="Console", padding=8)
         con.pack(fill="x", padx=8)
@@ -198,12 +207,32 @@ class App:
         text = {None: "Cart not connected", "menu": "Menu showing", "game": "Game running",
                 "noconsole": "No console (cart is not in a powered ColecoVision)"}.get(state, "State: %s" % state)
         self.status["text"] = text
-        self.detail["text"] = "" if not info else "  ".join(
-            "%s %s" % (k.replace("_", " "), info[k]) for k in ("version", "ram_free", "stack_free") if k in info) + ("   SGM fitted" if info.get("sgm") == "1" else "")
+        self.show_hw(info or {})
         if state != self.state:
             was, self.state = self.state, state
             if state is not None and was is None:
                 self.refresh()
+
+    def show_hw(self, i):
+        """What the cart and its menu program found. The menu only reports when it runs,
+        so video and SGM are unknown from a cold start straight into a game."""
+        n = lambda k: int(i.get(k, 0) or 0)
+        gone = not i
+        seen = n("vdp") > 0
+        ver = n("vdp_version")
+        video = {1: "TMS9918 (40 column menu)", 2: "F18A (80x24 menu)",
+                 3: "PICO9918%s (%s menu)" % (" v%d.%d" % (ver >> 4, ver & 15) if ver else "",
+                                              "80x48" if n("menu_rows") > 30 else "80x24")}.get(n("vdp"), "not reported yet")
+        t = {
+            "console": "-" if gone else "ColecoVision, powered" if n("console") else "none (cart is on USB power only)",
+            "video": "-" if gone else video,
+            "sgm": "-" if gone else ("fitted" if n("sgm") else "not fitted") if seen else "not reported yet",
+            "cart": "-" if gone else "firmware %s, %d bytes RAM spare" % (i.get("version", "?"), n("ram_free")),
+            "storage": "-" if gone else "%.1f MB free of 15 MB" % (n("free_kb") / 1024) if n("free_kb") else "ready" if n("filesystem") else "not mounted",
+            "boot": "-" if gone else "menu up in %.0f ms, %d forced resets" % (n("boot_menu_us") / 1000, n("boot_forced_resets")),
+        }
+        for k, v in t.items():
+            self.hw[k]["text"] = v
 
     # ---- console ----
     def simple(self, cmd):

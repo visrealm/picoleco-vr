@@ -439,6 +439,8 @@ typedef struct {
 } DIR_ENTRY;
 static uint8_t sgm_fitted;  // the menu found a Super Game Module in the console
 int cart_sgm(void) { return sgm_fitted; }
+static uint8_t vdp_kind, vdp_ver;     // as the menu reports them: 1 TMS9918, 2 F18A, 3 PICO9918; its firmware version
+void cart_hw(int out[4]);
 
 int num_dir_entries = 0; // how many entries in the current directory
 
@@ -1237,6 +1239,7 @@ static void menu_image(void) {
 // just before main): when cart_init ran, when core1 started serving the menu,
 // when the menu program reported in, and how many extra resets it took.
 static uint32_t boot_stat[4];
+void cart_hw(int out[4]) { out[0] = vdp_kind; out[1] = vdp_ver; out[2] = page_len; out[3] = free_kb; }
 void cart_boot_stats(uint32_t out[4]) { for (int i=0;i<4;i++) out[i]=boot_stat[i]; }
 
 // A powered console holds at least three chip enables high at any instant.
@@ -1264,7 +1267,7 @@ static bool wait_menu_hello(uint32_t timeout_us) {
 	do {
 		// (core1 writes this behind the compiler's back)
 		if (*(volatile unsigned char *)&ROM[0xf000] == MENU_CMD_HELLO) {
-			sgm_fitted = 0;     // the menu says so again if it is still there
+			sgm_fitted = 0; vdp_kind = 0; vdp_ver = 0;     // the menu says so again
 			if (!boot_stat[2]) boot_stat[2] = timer_hw->timerawl;
 			ROM[0xf000] = 0;
 			return true;
@@ -1357,12 +1360,20 @@ static void menu_task(void) {
 	ROM[0xf000]=0;
 	switch (cmd) {
 	case MENU_CMD_HELLO:  // the menu was restarted (console reset button): same place
-		sgm_fitted = 0;
+		sgm_fitted = 0; vdp_kind = 0; vdp_ver = 0;
 		colecoMenu(1);
 		break;
 	case 1:               // read file list
 		fileda=0;
 		keep_sel=0;
+		colecoMenu(1);
+		break;
+	default:
+		if (cmd >= 0x50 && cmd <= 0x52) { vdp_kind = cmd - 0x4F; ROM[INFO + 3]++; return; }   // which VDP
+		if (cmd >= 0x80) { vdp_ver = cmd & 0x7F; ROM[INFO + 3]++; return; }                   // PICO9918 firmware
+		if (cmd <= 0x20 || cmd > 0x20 + PAGE_MAX) return;
+		page_len = cmd - 0x20;      // the menu's page size
+		fileda -= fileda % page_len;
 		colecoMenu(1);
 		break;
 	case 9:               // the menu found a Super Game Module
@@ -1390,12 +1401,6 @@ static void menu_task(void) {
 		DirUp();
 		fileda=lastpos;
 		lastpos=0;
-		colecoMenu(1);
-		break;
-	default:
-		if (cmd <= 0x20 || cmd > 0x20 + PAGE_MAX) return;
-		page_len = cmd - 0x20;      // the menu's page size
-		fileda -= fileda % page_len;
 		colecoMenu(1);
 		break;
 	}

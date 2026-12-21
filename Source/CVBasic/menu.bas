@@ -43,6 +43,8 @@
 	CONST CMD_HELLO  = 6
 	CONST CMD_DETAIL = 7		' describe the selection (48 rows only)
 	CONST CMD_SGM = 9		' a Super Game Module is fitted
+	CONST CMD_VDP = $50		' + VDP_TMS / VDP_F18A / VDP_PICO: which VDP this is
+	CONST CMD_VDPVER = $80		' + PICO9918 firmware version
 	CONST CMD_PAGELEN = $20	' + entries wanted per page
 	CONST #SELECT    = $F100
 
@@ -147,6 +149,8 @@
 	'
 	GOSUB text_init
 	IF sgm THEN cmd = CMD_SGM : GOSUB do_cmd
+	cmd = CMD_VDP + vdp_type : GOSUB do_cmd	' for the PC to show
+	IF pico_ver THEN cmd = CMD_VDPVER + (pico_ver AND $7F) : GOSUB do_cmd
 	cmd = CMD_PAGELEN + list_rows : GOSUB do_cmd
 	sel = PEEK(#INFO_SEL)		' where we were before the cart was reset
 	IF sel >= PEEK(#INFO_N) THEN sel = 0
