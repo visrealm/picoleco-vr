@@ -1,73 +1,175 @@
-# PiCOLECO
-Colecovision flash multicart based on Pico clone
+# PiCOLECO-VR
 
-**NEW** version 1.0a uploaded with partial support for Megacart switch banking roms up to 128kb
+A ColecoVision flash multicart on a Raspberry Pi Pico clone, with 256K ROMs, a new menu, and a USB
+link to the PC that works while the cart is in a running console.
 
-version 1.0c uploaded (fixed sprite bug in Pac-Man Compilation), porting to SDK 2.2 in progress
+PiCOLECO-VR is a fork of [PiCOLECO](https://github.com/aotta/PiCOLECO) by Andrea Ottaviani (aotta),
+made with his blessing. The hardware is his and is unchanged: the same PCB and the same Pico clone.
+This fork replaces the firmware and the menu. It is based on his firmware 1.0c.
 
-version 1.0d uploaded (both controller works in file selector menu)
+![PiCOLECO](Pictures/picocv1.jpg)
 
-**LAST NEWS** mvancopp1 made several improvements to Picoleco in last weeks, he did a great work and I suggest everyone to check is new versions here: https://github.com/mvancopp1/PiCOLECO 
+## What is different from PiCOLECO
 
+* **ROMs up to 256K**: plain ROMs up to 32K, MegaCart ROMs of 64K, 128K and 256K, and 16K-banked ROMs
+  that start with a cartridge header.
+* **USB while in the console.** The cart is a 15 MB drive and a serial port on the PC at the same time,
+  with the ColecoVision powered and running. No more pulling the cart to change its ROMs.
+* **Control from the PC**: upload a ROM into RAM and run it, start a stored ROM, reset the console,
+  return to the menu. There is a command line tool and a small window for it.
+* **A new menu**: folders, long file names, a details panel, free space, and live updates when the PC
+  changes the files. 80x48 or 80x24 text on a PICO9918 or F18A, 40x24 on a TMS9918.
+* **Fast start**: the menu is up about 20 ms after the cart gets power.
+* **Hardware detection**: PICO9918, F18A and the Super Game Module are detected and shown, and each
+  ROM is checked for whether it needs the SGM.
+* **Settings** in a text file on the cart, including keypad keys that start a ROM directly.
 
-## usb-256k branch: 256k ROMs, USB while in the console, upload/reset from the PC
+## Status
 
-Based on **1.0c** (the firmware in 1.0c and 1.0d is identical; 1.0d only changed the menu ROM, so this
-build embeds the 1.0c menu, extracted from `PICOLECO_1.0c.uf2`). **Not yet tested on real hardware.**
+Version 1.0c-vr. Developed and tested on one ColecoVision fitted with a
+[PICO9918](https://github.com/visrealm/pico9918) and a Super Game Module. On that console everything
+below is in daily use.
 
-* **256k MegaCart ROMs.** The ROM buffer is now the whole 256k of main RAM and is served exactly as before.
-  Everything else the firmware needs while a game runs lives in the 8k of scratch RAM (`memmap_picoleco.ld`).
-  Sizes are mapped as: up to 32k plain, 64k / 128k / 256k MegaCart (16k banks, `$FFC0+`).
-* **USB works while the cart is in a powered console.** The cart no longer chooses between "USB" and
-  "cartridge" at power-up. The drive is there whenever the menu is showing (or there is no console);
-  it reads as "no disk" while a game is loaded, because the game then owns the RAM the filesystem needs.
-* **Serial command port** (the CDC interface) for uploading and resetting, driven by `tools/picoleco.py`
-  (needs `pip install pyserial`):
+Not yet tried on real hardware: the 80x24 menu on an F18A and the 40x24 menu on a TMS9918. Both have
+only been run in an emulator. Reports are welcome.
 
-      picoleco.py run game.rom          upload into RAM and start it (nothing is written to flash)
-      picoleco.py reset                 restart the running game (or the menu)
-      picoleco.py menu                  back to the menu
-      picoleco.py put game.rom [NAME]   store a ROM on the cart (menu showing; --menu to go there first)
-      picoleco.py launch NAME           start a ROM stored on the cart
-      picoleco.py ls / rm / info / reboot / bootsel
+## Hardware
 
-  It is plain text, so a terminal works too (`info`, `reset`, `menu`...).
+Build the cart as described in the [original project](https://github.com/aotta/PiCOLECO): the KiCad
+project and gerbers are in `PCB`, a printable shell is in `3DModel`. You need the PCB, a diode, a push
+button and the Pico clone.
 
-How a reset from USB works: the cart "parks" the console by answering every cartridge read with `RST 0`
-apart from a tiny stub (interrupts off, screen blanked, sound off, loop). The ROM can then be swapped at
-leisure, and the console is restarted the same way. `info` reports `last_park` / `last_boot` (whether the
-console was actually seen doing it on the bus) and `stack_free` (lowest core 0 stack margin so far).
+**The Pico must be the "purple" clone with 16 MB of flash.** Its pinout is not that of an original
+Raspberry Pi Pico. Fitting an original Pico may damage your hardware.
 
-Build: `Source/VSC-PICOLECO-SDK2`, pico-sdk 2.2.0, Release. `test/run_fs_test.sh` runs the flash
-filesystem layer on the PC against simulated flash.
+About USB in a powered console: the original project warns against connecting the Pico to a PC while
+the cart is in a powered console, and relies on the diode to protect the console if you do. This fork
+is used that way all the time, on the original PCB with its diode. That is one person's experience on
+one console, not a guarantee. If you would rather not, everything else still works: load the cart on
+the PC first, as with the original firmware.
 
+## Installing the firmware
 
-PiCOLECO is a multicart DIY yourself based on cheap "purple" Raspberry Pi Pico clone.
-It should works for all roms up to 32k, but there's no enough RAM on Pico to handle 128k or larger multirom.
+Hold the button on the Pico while connecting it to the PC, and copy the `.uf2` file onto the drive
+that appears. If the cart already runs PiCOLECO-VR, `picoleco.py bootsel` puts it in that mode without
+the button.
 
-**WARNING!** "purple" Pico has not the same pinout of original Raspberry "green" ones, you MUST use the clone or you may damage your hardware.
+Firmware files are published on the repository's Releases page, not kept in the repository. Between
+releases, the `firmware-linux` artifact of the latest run under Actions is a current build, or build
+it yourself (see below).
 
-**NOTE** FAT FS used for flash file management is quite simple, you can't use FILENAME LONGER THAN 32 BYTES INCLUDED SUFFIX!!!!! 
-PLEASE RENAME YOUR BIN FILES OR THE GAMES WON'T START AT ALL!!!
+The first start formats the cart's storage if it holds no filesystem. The storage of a cart that ran
+the original firmware may not be readable: keep a copy of your ROMs.
 
-![ScreenShot](https://raw.githubusercontent.com/aotta/PiCOLECO/main/Pictures/picocv1.jpg)
-![ScreenShot](https://raw.githubusercontent.com/aotta/PiCOLECO/main/Pictures/picocv2.jpg)
+## Using the cart
 
-Kicad project and gerbers files for the pcb are in the PCB folder, you need only a diode and a push buttons for resetting the cart if needed or want restart. 
-Add you pico clone, and flash the firmware ".uf2" in the Pico by connecting it while pressing button on Pico and drop it in the opened windows on PC.
-After flashed with firmware, and every time you have to change your ROMS repository, you can simply connect the Pico to PC and drag&drop "BIN" files  into.
+Connect the cart to the PC and copy ROMs onto the `PICOLECO` drive, in folders if you like. Files
+ending in `.rom`, `.col`, `.bin` or `.cv` are listed. A folder shows up to 99 entries.
 
-More info on AtariAge forum: https://forums.atariage.com/topic/366660-picoleco-a-diy-multicart-for-colecovision/
+In the menu:
 
+| Control | Does |
+|---|---|
+| Up, down | move the selection |
+| Left, right | previous, next page |
+| Either fire button | open the folder or start the ROM |
+| Keypad key | start the ROM given to that key in `PICOLECO.CFG` |
 
-Even if the diode should protect your console, **DO NOT CONNECT PICO WHILE INSERTED IN A POWERED ON CONSOLE!**
+`..` at the top of a folder goes back up. With 80 columns the list shows the size, the type and what
+the ROM wants of a Super Game Module: `Yes` if it needs the module's RAM, `AY` if it only uses its
+sound chip. That column fills in a moment after the page appears, because the cart reads through each
+ROM to find out. Entries are dimmed when they cannot run: bigger than 256K, or needing an SGM that the
+console does not have. With 48 rows a panel below the list describes the selected file: exact size,
+type and bank count, CRC32, start address and the title from its header.
 
+The title bar shows a USB symbol while a PC is connected. The button on the cart restarts it and
+returns to the same folder and entry. That position is kept through a reset, not through power off.
+
+When a ROM starts, the cart puts a PICO9918 or F18A back to its stock registers, and a PICO9918 back
+to its configured palette, so a game never inherits the previous one's video state.
+
+While a game runs the drive reads as empty, because the game then owns the memory the filesystem
+needs. It returns with the menu.
+
+## Settings: PICOLECO.CFG
+
+A text file in the root of the drive, one setting to a line. All of it is optional. It takes effect
+the next time the menu starts.
+
+    columns=40          40 column menu, even on an F18A or PICO9918
+    rows=24             80x24 on a PICO9918 that could show 80x48
+    title=off           no title screen
+    sgm_scan=off        do not check each page's ROMs for SGM use
+    extensions=off      list names without .rom, .col, .bin
+    key1=Games/x.rom    keypad 1 starts that ROM; key0 to key9, key* and key# are available
+
+A key with a ROM works from the title screen and from the menu. Held down at power on, it starts the
+ROM as soon as the cart is up. Lines that are not settings are ignored, so `#` can start a comment.
+
+## From the PC
+
+`tools/picoleco.py` talks to the cart over its serial port. It needs Python 3 and
+`pip install pyserial`, and finds the port by itself.
+
+    picoleco.py run game.rom          upload into the cart's RAM and start it (nothing is stored)
+    picoleco.py launch NAME           start a ROM stored on the cart
+    picoleco.py reset                 restart the running game, or the menu
+    picoleco.py menu                  back to the menu
+    picoleco.py put game.rom [NAME]   store a file on the cart (the menu must be showing)
+    picoleco.py ls [DIR]              list files
+    picoleco.py get NAME              print a small text file, such as PICOLECO.CFG
+    picoleco.py rm NAME               delete a file
+    picoleco.py info                  state, console hardware, timings, memory
+    picoleco.py reboot | bootsel      restart the Pico, or put it in UF2 mode
+
+Paths on the cart are written without a leading slash: `launch Games/x.rom`. The protocol is plain
+text lines, so a terminal program works as well.
+
+`tools/picoleco_gui.py` is a window onto the same commands. It shows the cart's state and the
+console's hardware, browses the stored ROMs, uploads and deletes, edits the settings, and can run a
+ROM from the PC again each time the file changes, which suits an edit, build, test loop.
+
+How a reset from the PC works: the cart has no reset line to the console. It "parks" the Z80 on a few
+bytes of code that turn the screen and sound off and loop, swaps the ROM, then restarts the console
+through the cartridge port.
+
+## Building
+
+The firmware is in `Source/VSC-PICOLECO-SDK2` and builds with pico-sdk 2.2.0 and the Arm GNU
+toolchain:
+
+    cmake -S Source/VSC-PICOLECO-SDK2 -B build -G Ninja -DPICO_SDK_FETCH_FROM_GIT=ON -DPICO_SDK_FETCH_FROM_GIT_TAG=2.2.0
+    cmake --build build
+
+The result is `build/PICOLECO_cart.uf2`. Add `-DPICOLECO_DIAG=ON` for extra bench commands over USB
+(`boottrace`, `parktest`, `flashtest`, `fakeconsole`); they cost memory and are left out by default.
+
+The menu is a ColecoVision program, `Source/CVBasic/menu.bas`. Its compiled form is committed as
+`menu_rom.h`, so the firmware builds without CVBasic. After changing the menu, compile it again with
+the [visrealm fork of CVBasic](https://github.com/visrealm/CVBasic) and
+[gasm80](https://github.com/visrealm/gasm80):
+
+    python tools/mkmenu.py <folder with cvbasic, gasm80 and cvbasic_prologue.asm / _epilogue.asm>
+
+`Source/VSC-PICOLECO-SDK2/test/run_fs_test.sh` runs the flash filesystem layer on the PC against
+simulated flash. CI builds the firmware on Linux, Windows and macOS for every push, runs that test and
+compiles the menu from source.
+
+A ROM of 256K takes all of the Pico's main memory, so everything the firmware needs while a game runs
+fits in the remaining 8K (see `memmap_picoleco.ld`). The protocol between the firmware and the menu is
+described under MENU PROTOCOL in `coleco_cart.c`.
+
+`Source/VSC-PICOLECO` is the original project's firmware source, kept for reference.
 
 ## Credits
-Thank to Robin Robin Edwards and his A8PicoCart (https://github.com/robinhedwards/A8PicoCart), i found very smart his way to manage the Flash RAM and the USB updates, so i admit i took large parte of his code for it!.
-I used also the new and fantastic CVBasic for writing menu and file selector in Colecovision, thank to Oscar Toledo (https://nanochess.org/) for creating it.
 
+* **Andrea Ottaviani (aotta)** for [PiCOLECO](https://github.com/aotta/PiCOLECO): the hardware, the
+  original firmware and menu, and the title screen this fork keeps. More about the original on the
+  [AtariAge forum](https://forums.atariage.com/topic/366660-picoleco-a-diy-multicart-for-colecovision/).
+* **Robin Edwards** for [A8PicoCart](https://github.com/robinhedwards/A8PicoCart), the source of the
+  flash filesystem and USB drive code.
+* **Oscar Toledo G.** for [CVBasic](https://nanochess.org/), in which the menu is written.
+* **mvancopp1**, whose [fork](https://github.com/mvancopp1/PiCOLECO) of PiCOLECO goes a different
+  way and supports larger ROMs.
 
-
-![ScreenShot](https://raw.githubusercontent.com/aotta//PiCOLECO/main/Pictures/picocv3.jpg)
-![ScreenShot](https://raw.githubusercontent.com/aotta//PiCOLECO/main/Pictures/picocv4.jpg)
+![PiCOLECO](Pictures/picocv3.jpg)
