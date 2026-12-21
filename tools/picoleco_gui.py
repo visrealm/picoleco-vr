@@ -156,11 +156,13 @@ class App:
         self.log = tk.Text(root, height=6, state="disabled", wrap="word", font=("Consolas", 9))
         self.log.pack(fill="x", padx=8, pady=8)
 
-        self.drops(dev, lambda files: files and self.dev_choose(files[0]))
-        self.drops(lib, self.upload)
+        # the whole window takes files: on the run box they run, anywhere else they are stored
+        self.dev_box = dev
         if DND_FILES:
+            root.drop_target_register(DND_FILES)
+            root.dnd_bind("<<Drop>>", self.dropped)
             dev["text"] += ": drop a ROM here"
-            lib["text"] += ": drop files in the list to store them"
+            lib["text"] += ": drop files anywhere else to store them"
 
         threading.Thread(target=self.worker, daemon=True).start()
         self.refresh()
@@ -293,10 +295,16 @@ class App:
 
     # ---- run from PC ----
     # files dragged onto the window (needs tkinterdnd2)
-    def drops(self, widget, fn):
-        if DND_FILES:
-            widget.drop_target_register(DND_FILES)
-            widget.dnd_bind("<<Drop>>", lambda e: fn([f for f in self.root.tk.splitlist(e.data) if os.path.isfile(f)]))
+    def dropped(self, e):
+        files = [f for f in self.root.tk.splitlist(e.data) if os.path.isfile(f)]
+        b = self.dev_box
+        x, y = e.x_root - b.winfo_rootx(), e.y_root - b.winfo_rooty()
+        if not files:
+            return
+        if 0 <= x < b.winfo_width() and 0 <= y < b.winfo_height():
+            self.dev_choose(files[0])
+        else:
+            self.upload(files)
 
     def dev_choose(self, f=None):
         f = f or filedialog.askopenfilename(filetypes=ROM_TYPES)
