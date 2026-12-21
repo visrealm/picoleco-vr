@@ -1585,7 +1585,9 @@ int cart_restart(void) {
 	return cart_goto_menu();
 }
 
-// Running a ROM from flash. Flash reads are only fast enough with the flash clock
+// Running a ROM from flash, the way mvancopp1's fork of PiCOLECO does
+// (https://github.com/mvancopp1/PiCOLECO): a table of where each 512 bytes of
+// the file are, and nothing else going on. Flash reads are only fast enough with the flash clock
 // doubled (120 MHz: system clock 240 MHz / 2), the XIP cache off (so that every
 // read takes the same ~200ns, never the longer cache fill), and only if nothing else uses the
 // flash, which is where this firmware itself runs from. So core 0 stops for good,

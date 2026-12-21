@@ -120,6 +120,7 @@ ROM as soon as the cart is up. Lines that are not settings are ignored, so `#` c
 
 ### ROMs over 256K
 
+The method is from [mvancopp1's fork](https://github.com/mvancopp1/PiCOLECO) of PiCOLECO.
 Off unless `big_roms=on` is set. A 512K or 1M MegaCart ROM does not fit in the Pico's memory, so it is
 read from the flash chip while it runs, and for that the cart has to give up everything else: USB
 goes away when such a ROM starts and stays away until the cart's reset button is pressed or the
@@ -193,7 +194,9 @@ described under MENU PROTOCOL in `coleco_cart.c`.
 * **Robin Edwards** for [A8PicoCart](https://github.com/robinhedwards/A8PicoCart), the source of the
   flash filesystem and USB drive code.
 * **Oscar Toledo G.** for [CVBasic](https://nanochess.org/), in which the menu is written.
-* **mvancopp1**, whose [fork](https://github.com/mvancopp1/PiCOLECO) of PiCOLECO goes a different
-  way and supports larger ROMs.
+* **mvancopp1**, whose [fork](https://github.com/mvancopp1/PiCOLECO) of PiCOLECO showed how to run
+  ROMs too big for the Pico's memory: straight from flash, through a table of where each piece of
+  the file is. The `big_roms` setting here follows that method. That fork goes further, with ROMs
+  up to 4M, save files and more.
 
 ![PiCOLECO](Pictures/picocv3.jpg)
