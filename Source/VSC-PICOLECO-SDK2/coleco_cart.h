@@ -1,26 +1,64 @@
 /*
-//                       SD-1000 MultiCART by Andrea Ottaviani 2024
+//                       PiCOLECO MultiCART by Andrea Ottaviani 2024
 //
-//  SEGA SC-3000 - SG-1000  multicart based on Raspberry Pico board -
+//  COLECOVISION  multicart based on Raspberry Pico board -
 //
 //  More info on https://github.com/aotta/ 
 //
 //   parts of code are directly from the A8PicoCart project by Robin Edwards 2023
-//  
-//   Needs to be a release NOT debug build for the cartridge emulation to work
-// 
-//   Edit myboard.h depending on the type of flash memory on the pico clone//
-//
-//   v. 1.0 2024-03-26 : Initial version for Pi Pico 
 //
 */
-
 
 #ifndef __coleco_CART_H__
 #define __coleco_CART_H__
 
-#define FLAG_MASK       0x0F000000L
+#include <stdbool.h>
+#include <stdint.h>
 
-void coleco_cart_main();
+#define PICOLECO_VERSION "1.0c-usb1"
+
+#define FLAG_MASK       0x0F000000L
+#define ROM_SIZE        (256*1024)
+
+extern unsigned char ROM[];     // all of main RAM (memmap_picoleco.ld)
+
+enum { CART_NOCONSOLE = 0, CART_MENU, CART_GAME, CART_ERROR };
+
+typedef struct {
+    int state, mapper, romsize, error;
+    bool console, svc, parked, booted;
+} cart_info_t;
+
+void cart_init(void);
+void cart_task(void);
+void cart_get_info(cart_info_t *info);
+int  cart_get_state(void);
+bool cart_svc_active(void);
+
+// USB side (see usb_cmd.c). 0 = ok, 1 = done but the console was not seen
+// restarting, <0 = error
+int  cart_usb_begin(void);
+int  cart_usb_start(int size, int mapper);
+int  cart_restart(void);
+int  cart_goto_menu(void);
+int  cart_launch(const char *name);
+void cart_fake_console(bool on);
+void cart_parktest(uint32_t n1, uint32_t n2, uint32_t *got1, uint32_t *got2);
+unsigned cart_core1_stack_free(void);
+
+void usb_sleep_ms(uint32_t ms);
+// guarded calls into the USB stack (main.c): a TinyUSB panic restarts USB
+void usb_pump(void);                                // tud_task()
+void usb_flush(void);                               // tud_cdc_write_flush()
+unsigned usb_write(const void *buf, unsigned n);    // tud_cdc_write()
+unsigned usb_read(void *buf, unsigned n);           // tud_cdc_read()
+unsigned usb_restarts(void);
+void usb_cmd_task(void);
+
+// msc_disk.c
+void msc_set_media(bool present);
+void msc_media_bounce(void);
+bool msc_busy(void);
+void msc_task(void);
 
 #endif

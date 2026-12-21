@@ -22,6 +22,7 @@
 #define __FLASH_FS_H__
 
 #include <stdbool.h>
+#include <stdint.h>
 
 int flash_fs_mount();
 void flash_fs_create();
@@ -29,5 +30,9 @@ void flash_fs_sync();
 void flash_fs_read_FAT_sector(uint16_t fat_sector, void *buffer);
 void flash_fs_write_FAT_sector(uint16_t fat_sector, const void *buffer);
 bool flash_fs_verify_FAT_sector(uint16_t fat_sector, const void *buffer);
+void flash_fs_detach();     // sync, then serve reads from the flash copy of the map (RAM tables no longer needed)
+bool flash_fs_attached();   // RAM tables valid, writes allowed
+bool flash_fs_present();    // a flash FS exists
+bool flash_fs_dirty();      // map changes not yet written to flash
 
 #endif

@@ -30,11 +30,20 @@ bool flashfs_is_mounted = false;
 bool mount_fatfs_disk()
 {
     int err = flash_fs_mount();
-    if (err)
+    if (err) {
+        flashfs_is_mounted = false;
         return false;
-        
+    }
     flashfs_is_mounted = true;
     return true;
+}
+
+// Service zone is going away (a ROM is about to be loaded over it): flush and
+// carry on read-only from the flash copy of the sector map.
+void detach_fatfs_disk()
+{
+    flash_fs_detach();
+    flashfs_is_mounted = flash_fs_present();
 }
 
 bool fatfs_is_mounted() { return flashfs_is_mounted; }
@@ -52,7 +61,6 @@ void create_fatfs_disk()
     BYTE work[FF_MAX_SS]; /* Work area (larger is better for processing time) */
 
     /* Format the default drive with default parameters */
-    printf("making fatfs\n");
     res = f_mkfs("", 0, work, sizeof work);
     f_mount(&fs, "", 0);
     f_setlabel("PiCOLECO");
@@ -78,7 +86,7 @@ uint32_t fatfs_disk_read(uint8_t* buff, uint32_t sector, uint32_t count)
 uint32_t fatfs_disk_write(const uint8_t* buff, uint32_t sector, uint32_t count)
 {
 // 	printf("fatfs_disk_write sector=%d, count=%d\n", sector, count);
-    if (!flashfs_is_mounted) return RES_ERROR;
+    if (!flashfs_is_mounted || !flash_fs_attached()) return RES_ERROR;
     if (sector < 0 || sector >= SECTOR_NUM)
         return RES_PARERR;
 
@@ -87,7 +95,6 @@ uint32_t fatfs_disk_write(const uint8_t* buff, uint32_t sector, uint32_t count)
         flash_fs_write_FAT_sector(sector + i, buff + (i*SECTOR_SIZE));
         // verify
         if (!flash_fs_verify_FAT_sector(sector + i, buff + (i*SECTOR_SIZE))) {
-            printf("VERIFY ERROR!");
             return RES_ERROR;
         }
     }
