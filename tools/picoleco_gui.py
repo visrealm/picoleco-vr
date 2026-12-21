@@ -199,7 +199,7 @@ class App:
                 "noconsole": "No console (cart is not in a powered ColecoVision)"}.get(state, "State: %s" % state)
         self.status["text"] = text
         self.detail["text"] = "" if not info else "  ".join(
-            "%s %s" % (k.replace("_", " "), info[k]) for k in ("version", "ram_free", "stack_free") if k in info)
+            "%s %s" % (k.replace("_", " "), info[k]) for k in ("version", "ram_free", "stack_free") if k in info) + ("   SGM fitted" if info.get("sgm") == "1" else "")
         if state != self.state:
             was, self.state = self.state, state
             if state is not None and was is None:

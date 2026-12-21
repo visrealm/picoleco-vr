@@ -170,6 +170,7 @@ static void cmd_info(void)
   kv("last_park", i.parked);
   kv("last_boot", i.booted);
   kv("error", i.error);
+  kv("sgm", cart_sgm());
   kv("stack_free", stack_free());
   kv("core1_stack_free", cart_core1_stack_free());
   kv("usb_restarts", usb_restarts());

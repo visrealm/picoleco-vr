@@ -1162,6 +1162,8 @@ static bool cart_unpark(void) {
 //                     Menu
 ////////////////////////////////////////////////////////////////////////////////////
 
+static uint8_t sgm_fitted;
+int cart_sgm(void) { return sgm_fitted; }
 #define MENU_CMD_HELLO  6           // menu -> cart: "I have just been started" (see cart_boot_menu)
 
 // The menu program (built from Source/CVBasic/menu.bas, see tools/mkmenu.py).
@@ -1204,6 +1206,7 @@ static bool wait_menu_hello(uint32_t timeout_us) {
 	do {
 		// (core1 writes this behind the compiler's back)
 		if (*(volatile unsigned char *)&ROM[0xf000] == MENU_CMD_HELLO) {
+			sgm_fitted = 0;     // the menu says so again if it is still there
 			if (!boot_stat[2]) boot_stat[2] = timer_hw->timerawl;
 			ROM[0xf000] = 0;
 			return true;
@@ -1296,6 +1299,7 @@ static void menu_task(void) {
 	ROM[0xf000]=0;
 	switch (cmd) {
 	case MENU_CMD_HELLO:  // the menu was restarted (console reset button): same place
+		sgm_fitted = 0;
 		colecoMenu(1);
 		break;
 	case 1:               // read file list
@@ -1303,6 +1307,10 @@ static void menu_task(void) {
 		keep_sel=0;
 		colecoMenu(1);
 		break;
+	case 9:               // the menu found a Super Game Module
+		sgm_fitted = 1;
+		ROM[INFO + 3]++;
+		return;
 	case 7:               // details of the selection, for the panel
 		keep_sel=ROM[0xf001]-1;
 		render_detail(keep_sel+fileda);

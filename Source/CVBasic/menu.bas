@@ -42,6 +42,7 @@
 	CONST CMD_UP     = 5
 	CONST CMD_HELLO  = 6
 	CONST CMD_DETAIL = 7		' describe the selection (48 rows only)
+	CONST CMD_SGM = 9		' a Super Game Module is fitted
 	CONST CMD_PAGELEN = $20	' + entries wanted per page
 	CONST #SELECT    = $F100
 
@@ -93,6 +94,7 @@
 	NEXT #t
 
 	GOSUB vdp_detect
+	GOSUB sgm_detect
 
 	'
 	' Title screen
@@ -105,10 +107,15 @@
 
 	' (rows 21-23 are free below the original credit line)
 	ty = 21 : tcol = $E1 : #src = VARPTR title_fork(0) : GOSUB title_center
+	ty = 23 : tcol = $71
 	IF vdp_type = VDP_PICO THEN
-		ty = 23 : tcol = $71 : #src = VARPTR title_pico(0) : GOSUB title_center
+		IF sgm THEN #src = VARPTR title_pico_sgm(0) ELSE #src = VARPTR title_pico(0)
+		GOSUB title_center
 	ELSEIF vdp_type = VDP_F18A THEN
-		ty = 23 : tcol = $71 : #src = VARPTR title_f18a(0) : GOSUB title_center
+		IF sgm THEN #src = VARPTR title_f18a_sgm(0) ELSE #src = VARPTR title_f18a(0)
+		GOSUB title_center
+	ELSEIF sgm THEN
+		#src = VARPTR title_sgm(0) : GOSUB title_center
 	END IF
 	SCREEN ENABLE
 
@@ -140,6 +147,7 @@
 	'
 	GOSUB text_init
 	cmd = CMD_PAGELEN + list_rows : GOSUB do_cmd
+	IF sgm THEN cmd = CMD_SGM : GOSUB do_cmd
 	sel = PEEK(#INFO_SEL)		' where we were before the cart was reset
 	IF sel >= PEEK(#INFO_N) THEN sel = 0
 	GOSUB draw_frame
@@ -423,6 +431,7 @@ draw_status:	PROCEDURE
 	c = 32 : GOSUB line_fill
 	IF cols = 80 THEN
 		col = 1 : #src = VARPTR foot_80(0) : GOSUB line_str
+		IF sgm THEN col = 59 : #src = VARPTR stat_sgm(0) : GOSUB line_str
 		IF vdp_type = VDP_PICO THEN
 			col = 66 : #src = VARPTR vdp_pico(0) : GOSUB line_str
 			IF pico_ver THEN
@@ -433,6 +442,7 @@ draw_status:	PROCEDURE
 		END IF
 	ELSE
 		col = 1 : #src = VARPTR foot_40(0) : GOSUB line_str
+		IF sgm THEN col = 35 : #src = VARPTR stat_sgm(0) : GOSUB line_str
 	END IF
 	row = rows - 1 : attr = ATTR_STAT : inv = 128 : GOSUB line_out
 	END
@@ -551,6 +561,19 @@ vdp_detect:	PROCEDURE
 	' Title screen text: 8x8 cells drawn into the bitmap
 	' ------------------------------------------------------------------
 	' zero terminated string at #src, centred on row ty, colour tcol
+	' Super Game Module: its sound chip gives back what is written to a
+	' register (ports $50 select, $51 write, $52 read). Nothing answers
+	' on a bare console.
+sgm_detect:	PROCEDURE
+	sgm = 0
+	OUT $50, 2 : OUT $51, $55
+	IF INP($52) = $55 THEN
+		OUT $50, 2 : OUT $51, $AA
+		IF INP($52) = $AA THEN sgm = 1
+	END IF
+	OUT $50, 2 : OUT $51, 0
+	END
+
 title_center:	PROCEDURE
 	tn = 0
 	WHILE PEEK(#src + tn) : tn = tn + 1 : WEND
@@ -589,6 +612,10 @@ jingle:	PROCEDURE
 title_fork:	DATA BYTE "256K + USB fork by visrealm",0
 title_pico:	DATA BYTE "PICO9918 detected",0
 title_f18a:	DATA BYTE "F18A detected",0
+title_pico_sgm:	DATA BYTE "PICO9918 + SGM detected",0
+title_f18a_sgm:	DATA BYTE "F18A + SGM detected",0
+title_sgm:	DATA BYTE "SGM detected",0
+stat_sgm:	DATA BYTE "SGM",0
 hdr_name:	DATA BYTE "PiCOLECO-256",0
 hdr_fw:	DATA BYTE "Firmware ",0
 col_name:	DATA BYTE "Name",0
