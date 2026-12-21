@@ -43,6 +43,36 @@ def find_port(port):
     return ports[0]
 
 
+def find_drive():
+    """The cart's USB drive ("G:\\"), if Windows has it mounted."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    k = ctypes.windll.kernel32
+    mask, label = k.GetLogicalDrives(), ctypes.create_unicode_buffer(64)
+    for i in range(26):
+        root = "%c:\\" % (65 + i)
+        if mask >> i & 1 and k.GetDriveTypeW(root) == 2:        # removable
+            if k.GetVolumeInformationW(root, label, 64, None, None, None, None, 0) and label.value == "PICOLECO":
+                return root
+    return None
+
+
+def drive_store(drive, name, data, progress):
+    """Write a file through the drive, and see it onto the cart before returning."""
+    path = os.path.join(drive, *name.split("/"))
+    try:
+        with open(path, "wb") as f:
+            for i in range(0, len(data), 16384):
+                f.write(data[i:i + 16384])
+                progress(min(i + 16384, len(data)), len(data))
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError as e:
+        raise CartError("%s: %s" % (path, e.strerror or e))
+    return "drive " + drive[:2]
+
+
 def cart_do(port, cmd, payload=None, timeout=15, progress=None):
     """One command on a freshly opened port, so the command line tool can be used alongside."""
     try:
@@ -137,6 +167,8 @@ class App:
         ttk.Button(bar, text="Delete", command=self.delete).pack(side="right", padx=6)
         ttk.Button(bar, text="Upload here...", command=self.upload).pack(side="right")
         ttk.Button(bar, text="Start", command=self.open_selected).pack(side="right", padx=6)
+        self.run_after = tk.BooleanVar(value=True)
+        ttk.Checkbutton(bar, text="Start it after upload", variable=self.run_after).pack(side="right", padx=6)
         frame = ttk.Frame(lib)
         frame.pack(fill="both", expand=True, pady=(6, 0))
         self.tree = ttk.Treeview(frame, columns=("size",), selectmode="browse")
@@ -378,11 +410,30 @@ class App:
                 self.say("upload: %s" % e)
                 continue
             name = (self.dir + "/" + os.path.basename(f)).lstrip("/")
-            cmd = "put %d %s" % (len(data), name)
-            self.submit("upload", lambda c=cmd, b=data: cart_do(self.port, c, b, timeout=60, progress=self.set_progress)[1],
-                        lambda ok, n=name, b=data: self.say("stored %s (%d bytes)" % (n, len(b))))
+            run = self.run_after.get() and len(files) == 1 and f.lower().endswith((".rom", ".col", ".bin"))
+            self.submit("upload", lambda n=name, b=data, r=run: self.store(n, b, r),
+                        lambda how, n=name, b=data: self.say("stored %s (%d bytes, %s)" % (n, len(b), how)))
         if files:
             self.refresh()
+
+    def store(self, name, data, run):
+        # through the drive when it is mounted (quicker), else over the serial port
+        drive = find_drive()
+        if drive:
+            how = drive_store(drive, name, data, self.set_progress)
+        else:
+            cart_do(self.port, "put %d %s" % (len(data), name), data, timeout=60, progress=self.set_progress)
+            how = "serial"
+        if run:
+            for attempt in range(8):        # a file written through the drive takes a moment to arrive
+                try:
+                    ok = cart_do(self.port, "launch " + name)[1]
+                    return how + ", started" + ok[2:]
+                except CartError as e:
+                    err = str(e)
+                    time.sleep(0.5)
+            raise CartError("stored, but not started: " + err)
+        return how
 
     def delete(self):
         s = self.selected()
