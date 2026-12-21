@@ -27,6 +27,7 @@
 	CONST #INFO_PATH = $E030	' current directory, 48 characters
 	CONST #INFO_MSG  = $E060	' message, 31 characters
 	CONST #INFO_SEL  = $E07F	' entry to start on
+	CONST #INFO_OPTS = $EAA0	' from PICOLECO.CFG: 1 = no 80 columns, 2 = no 48 rows
 	CONST #INFO_SUM  = $EA80	' "12 items, 14.9M free", 32 characters
 	CONST #ENTRIES   = $E080	' up to 40 entries of ENT_LEN bytes
 	CONST ENT_LEN    = 64		' flags, size text (6), type text (8), ..., name at +16 (48)
@@ -149,10 +150,14 @@
 	'
 	' File list
 	'
-	GOSUB text_init
 	IF sgm THEN cmd = CMD_SGM : GOSUB do_cmd
 	cmd = CMD_VDP + vdp_type : GOSUB do_cmd	' for the PC to show
 	IF pico_ver THEN cmd = CMD_VDPVER + (pico_ver AND $7F) : GOSUB do_cmd
+	' PICOLECO.CFG on the cart can ask for less than the VDP can do
+	c = PEEK(#INFO_OPTS)
+	IF c AND 2 THEN rows48 = 0
+	IF c AND 1 THEN vdp_type = VDP_TMS : rows48 = 0	' from here on: lay it out as for a TMS9918
+	GOSUB text_init
 	cmd = CMD_PAGELEN + list_rows : GOSUB do_cmd
 	sel = PEEK(#INFO_SEL)		' where we were before the cart was reset
 	IF sel >= PEEK(#INFO_N) THEN sel = 0

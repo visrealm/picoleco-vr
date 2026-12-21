@@ -90,6 +90,11 @@ class App:
         con.pack(fill="x", padx=8)
         for text, cmd in (("Reset", "reset"), ("Back to menu", "menu")):
             ttk.Button(con, text=text, command=lambda c=cmd: self.simple(c)).pack(side="left", padx=(0, 6))
+        self.opt40, self.opt24 = tk.BooleanVar(), tk.BooleanVar()
+        self.opts_seen = None
+        ttk.Label(con, text="Menu:").pack(side="left", padx=(12, 4))
+        ttk.Checkbutton(con, text="40 columns", variable=self.opt40, command=self.set_opts).pack(side="left")
+        ttk.Checkbutton(con, text="24 rows", variable=self.opt24, command=self.set_opts).pack(side="left", padx=6)
         ttk.Button(con, text="UF2 bootloader", command=self.bootsel).pack(side="right")
         ttk.Button(con, text="Reboot cart", command=lambda: self.simple("reboot")).pack(side="right", padx=6)
 
@@ -220,9 +225,9 @@ class App:
         gone = not i
         seen = n("vdp") > 0
         ver = n("vdp_version")
-        video = {1: "TMS9918 (40 column menu)", 2: "F18A (80x24 menu)",
-                 3: "PICO9918%s (%s menu)" % (" v%d.%d" % (ver >> 4, ver & 15) if ver else "",
-                                              "80x48" if n("menu_rows") > 30 else "80x24")}.get(n("vdp"), "not reported yet")
+        mode = "40 column" if n("menu_opts") & 1 or n("vdp") == 1 else "80x48" if n("menu_rows") > 30 else "80x24"
+        video = {1: "TMS9918", 2: "F18A", 3: "PICO9918" + (" v%d.%d" % (ver >> 4, ver & 15) if ver else "")}.get(n("vdp"))
+        video = "%s (%s menu)" % (video, mode) if video else "not reported yet"
         t = {
             "console": "-" if gone else "ColecoVision, powered" if n("console") else "none (cart is on USB power only)",
             "video": "-" if gone else video,
@@ -233,6 +238,23 @@ class App:
         }
         for k, v in t.items():
             self.hw[k]["text"] = v
+        if not gone and n("menu_opts") != self.opts_seen and not self.busy:     # follow the cart's file
+            self.opts_seen = n("menu_opts")
+            self.opt40.set(bool(self.opts_seen & 1))
+            self.opt24.set(bool(self.opts_seen & 2))
+
+    def set_opts(self):
+        """Write PICOLECO.CFG and restart the menu so that it takes effect."""
+        text = "# PiCOLECO menu settings\r\n"
+        text += "columns=40\r\n" if self.opt40.get() else ""
+        text += "rows=24\r\n" if self.opt24.get() else ""
+        data = text.encode()
+        self.opts_seen = None
+
+        def go():
+            cart_do(self.port, "put %d PICOLECO.CFG" % len(data), data, timeout=30)
+            return cart_do(self.port, "menu")[1]
+        self.submit("menu settings", go, lambda ok: self.say("menu settings saved to PICOLECO.CFG; menu restarted"))
 
     # ---- console ----
     def simple(self, cmd):

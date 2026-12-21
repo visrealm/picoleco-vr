@@ -847,6 +847,41 @@ static void scan_step(void) {
 	scan_on = scan_changed = false;
 }
 
+// PICOLECO.CFG in the root of the cart: what the menu should not use even if the VDP can.
+//   columns=40     the 40 column menu on an F18A / PICO9918 too
+//   rows=24        80x24 on a PICO9918 that could do 80x48
+// One setting to a line; a line that starts with anything else is ignored.
+static uint8_t menu_opts;
+static bool cfg_stale = true;
+static bool cfg_has(const char *text, const char *key) {
+	size_t n = strlen(key);
+	for (const char *p = text; *p; p++)
+		if ((p == text || p[-1] == '\n') && !strncmp(p, key, n) && (p[n] == 0 || p[n] == '\n' || p[n] == ' ')) return true;
+	return false;
+}
+static void menu_config(void) {
+	UINT br = 0;
+	cfg_stale = false;
+	menu_opts = 0;
+	if (f_mount(&probe_fs, "", 1) != FR_OK) return;
+	if (f_open(&probe_fil, "PICOLECO.CFG", FA_READ) == FR_OK) {
+		f_read(&probe_fil, crc_buf, sizeof(crc_buf) - 1, &br);
+		f_close(&probe_fil);
+		crc_buf[br] = 0;
+		int o = 0;
+		for (UINT i = 0; i < br; i++) {          // lower case, no carriage returns, no spaces
+			unsigned char ch = crc_buf[i];
+			if (ch == '\r' || ch == ' ' || ch == '\t') continue;
+			crc_buf[o++] = (ch >= 'A' && ch <= 'Z') ? ch + 32 : ch;
+		}
+		crc_buf[o] = 0;
+		if (cfg_has((char *)crc_buf, "columns=40")) menu_opts |= 1;
+		if (cfg_has((char *)crc_buf, "rows=24")) menu_opts |= 2;
+	}
+	f_mount(0, "", 1);
+}
+int cart_menu_opts(void) { return menu_opts; }
+
 static void render_detail(int numfile) {
 	static const char hex[] = "0123456789ABCDEF";
 	char txt[100];
@@ -919,6 +954,8 @@ static void menu_done(void) {
 	if (n < 0) n = 0;
 	if (pages < 1) pages = 1;
 	scan_on = true; scan_changed = false;
+	if (cfg_stale) menu_config();
+	ROM[INFO + 0xAA0] = menu_opts;
 	b[2] = 2;
 	b[4] = menu_msg ? 1 : 0;
 	b[6] =  fileda / page_len;
@@ -1268,6 +1305,7 @@ static bool wait_menu_hello(uint32_t timeout_us) {
 		// (core1 writes this behind the compiler's back)
 		if (*(volatile unsigned char *)&ROM[0xf000] == MENU_CMD_HELLO) {
 			sgm_fitted = 0; vdp_kind = 0; vdp_ver = 0;     // the menu says so again
+			cfg_stale = true;
 			if (!boot_stat[2]) boot_stat[2] = timer_hw->timerawl;
 			ROM[0xf000] = 0;
 			return true;
@@ -1361,6 +1399,7 @@ static void menu_task(void) {
 	switch (cmd) {
 	case MENU_CMD_HELLO:  // the menu was restarted (console reset button): same place
 		sgm_fitted = 0; vdp_kind = 0; vdp_ver = 0;
+		cfg_stale = true;
 		colecoMenu(1);
 		break;
 	case 1:               // read file list
