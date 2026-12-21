@@ -62,6 +62,7 @@
 	CONST ATTR_DIR   = $B4		' light yellow on dark blue
 	CONST ATTR_DIM   = $54		' light blue on dark blue
 	CONST ATTR_SEL   = $17		' black on cyan
+	CONST ATTR_SELDIR = $B7		' a folder's icon in the selected row: light yellow on cyan
 	CONST ATTR_BAR   = $1E		' black on grey
 	CONST ATTR_STAT  = $17		' black on cyan
 	CONST ATTR_ERR   = $F6		' white on dark red
@@ -333,6 +334,7 @@ line_out_in:	PROCEDURE
 	IF cols = 80 THEN
 		FOR i = 1 TO 78 : att(i) = attr : NEXT i
 		att(0) = ATTR_FRAME : att(79) = ATTR_FRAME
+		IF icon THEN att(1) = icon : att(2) = icon
 		DEFINE VRAM #va + #ATTRTAB, 80, VARPTR att(0)
 	ELSEIF inv THEN
 		FOR i = 1 TO 38 : lin(i) = lin(i) OR 128 : NEXT i
@@ -356,12 +358,17 @@ draw_entry:	PROCEDURE
 		IF c = 3 THEN lin(74) = "Y" : lin(75) = "e" : lin(76) = "s"
 		IF c = 2 THEN lin(74) = "A" : lin(75) = "Y"
 	END IF
-	IF hl THEN attr = ATTR_SEL
+	icon = 0
+	IF hl THEN
+		attr = ATTR_SEL
+		IF flags AND 1 THEN icon = ATTR_SELDIR	' the folder keeps its colour under the bar
+	END IF
 	inv = hl
 	GOSUB entry_bar
 	row = LIST_TOP + e
 	GOSUB line_sides
 	GOSUB line_out_in
+	icon = 0
 	END
 
 	' bar = what the scroll bar shows beside entry e
