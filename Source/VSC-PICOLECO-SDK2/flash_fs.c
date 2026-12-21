@@ -187,6 +187,16 @@ bool flash_fs_present()
     return memcmp(FLASH_MAP->header, MAGIC_8_BYTES, 8) == 0;
 }
 
+// Where a FAT sector's 512 bytes are in flash, as an address that can be read
+// directly (0 if the sector was never written). For ROMs served from flash.
+const uint8_t *flash_fs_sector_xip(uint16_t fat_sector)
+{
+    int mapEntry = fs_attached ? fs_map.sectors[fat_sector] : FLASH_MAP->sectors[fat_sector];
+    if (!mapEntry) return 0;
+    return (const uint8_t *)(XIP_BASE + HW_FLASH_STORAGE_BASE
+        + (getMapSector(mapEntry) * FLASH_SECTOR_SIZE) + (getMapOffset(mapEntry) * 512));
+}
+
 // Nothing has ever been stored: the whole sector map area is erased flash. Only then
 // is it safe to make a filesystem unasked. Anything else without the signature is
 // a damaged filesystem, which is left alone (see the USB "format" command).

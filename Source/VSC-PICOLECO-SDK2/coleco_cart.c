@@ -34,6 +34,8 @@
 
 #include "hardware/structs/bus_ctrl.h"
 #include "hardware/structs/timer.h"
+#include "hardware/structs/ssi.h"
+#include "hardware/structs/xip_ctrl.h"
 
 #include "menu_rom.h"
 
@@ -194,6 +196,10 @@ void error(int numblink){
 
 // bank number -> offset in ROM[]. In RAM (not on core1's stack as it used to
 // be) so that entering core1_serve() never has to touch flash.
+// MegaCarts over 256k: the table of flash addresses sits in ROM[] above the fixed bank
+#define BIG_TABLE 0x4000
+#define BIG_MAX   (1024 * 1024)     // 64 banks: all that $FFC0-$FFFF can select
+static uint32_t __not_in_flash("cart") big_mask;
 static uint32_t __not_in_flash("cart") lookup_bank[16]= {
 	0x0,0x4000,0x8000,0xc000,0x10000,0x14000,0x18000,0x1c000,
 	0x20000,0x24000,0x28000,0x2c000,0x30000,0x34000,0x38000,0x3c000};
@@ -292,6 +298,42 @@ static void __not_in_flash_func(core1_serve)(void) {
 			}   
 	  		break;
 	  }	
+	}
+    } else if (bankswitch==6) {
+	// MegaCart over 256k (see cart_launch_big): $8000-$BFFF, the last bank, is in
+	// ROM[]; the banked half is read straight from flash, through a table of
+	// where each 512 bytes of the file are.
+	const uint8_t **tbl = (const uint8_t **)(ROM + BIG_TABLE);
+	const uint8_t **bt = tbl;
+	uint32_t mask = big_mask, fetched = 0, driving = 0, val = 0xFF;
+	while (1) {
+		pins=gpio_get_all();
+		addr = (pins & BUS_PIN_MASK);
+		if ((pins & FLAG_MASK)==FLAG_MASK) {
+			if (driving) { SET_DATA_MODE_IN; driving = 0; }
+			continue;
+		}
+		// Selected: keep the byte for the address that is there now on the bus
+		// until the console lets go.
+		uint32_t d;
+		if (addr<0x4000) {
+			d = ROM[addr];
+		} else if (addr>=0x7fc0) {
+			bt = tbl + ((addr & mask) << 5);        // 32 table entries to a 16k bank
+			fetched = 0;
+			if (driving) { SET_DATA_MODE_IN; driving = 0; }
+			continue;
+		} else {
+			// (the XIP cache is off, see big_go: every flash read is a fetch, so do it once)
+			if (addr!=fetched) {
+				uint32_t a = addr - 0x4000;
+				val = bt[a>>9][a&511];
+				fetched = addr;
+			}
+			d = val;
+		}
+		gpio_put_masked(DATA_PIN_MASK,d<<16);
+		if (!driving) { SET_DATA_MODE_OUT; driving = 1; }
 	}
     } else if (bankswitch==3) {
 	  while (1) {
@@ -444,6 +486,7 @@ static uint8_t sgm_fitted;  // the menu found a Super Game Module in the console
 #define OPT_NOTITLE 4
 #define OPT_NOSCAN 8
 #define OPT_NOEXT 16
+#define OPT_BIG 32        // ROMs over 256k, served from flash
 static uint8_t menu_opts;
 int cart_sgm(void) { return sgm_fitted; }
 static uint8_t vdp_kind, vdp_ver;     // as the menu reports them: 1 TMS9928A, 2 F18A, 3 PICO9918; its firmware version
@@ -650,6 +693,10 @@ static uint32_t free_kb;            // free space on the cart, from the last lis
 SVC_BSS static FATFS probe_fs;
 SVC_BSS static FIL probe_fil;
 
+// A ROM over 256k that can be run from flash: big_roms=on, and a 512k or 1M MegaCart
+static bool big_ok(uint32_t size) {
+	return (menu_opts & OPT_BIG) && (size == 512 * 1024 || size == BIG_MAX);
+}
 static void put_field(unsigned char *d, const char *s, int n) {
 	int i = 0;
 	for (; i < n && s[i]; i++) d[i] = s[i];
@@ -687,7 +734,9 @@ void filelist(DIR_ENTRY* en,int da, int a)
 			utoa_dec(txt, (e->size + 1023) / 1024);
 			strcat(txt, "K");
 			put_right(d + 1, txt, 6);
-			if (e->size > ROM_SIZE) { d[0] = 2; type = "TOO BIG"; }
+			if (e->size > ROM_SIZE) {
+				if (big_ok(e->size)) type = "MegaCart"; else { d[0] = 2; type = "TOO BIG"; }
+			}
 			else if (e->size <= 32 * 1024) type = "ROM";
 			else {
 				// a banked ROM that starts with a header is not a MegaCart
@@ -866,6 +915,7 @@ static void scan_step(void) {
 //   title=off         no title screen
 //   sgm_scan=off      do not look through each page's ROMs for SGM use
 //   extensions=off    list names without .rom / .col / .bin
+//   big_roms=on       MegaCarts of 512k and 1M too (served from flash: no USB while one runs)
 //   key1=Games/x.rom  keypad 1 (also 0-9, * and #) starts that ROM, from the title or the menu
 // Anything else is ignored (so # starts a comment).
 static bool cfg_stale = true;
@@ -905,6 +955,7 @@ static void menu_config(void) {
 			else if (!strcmp(k, "title") && cfg_is(v, "off")) menu_opts |= OPT_NOTITLE;
 			else if (!strcmp(k, "sgm_scan") && cfg_is(v, "off")) menu_opts |= OPT_NOSCAN;
 			else if (!strcmp(k, "extensions") && cfg_is(v, "off")) menu_opts |= OPT_NOEXT;
+			else if (!strcmp(k, "big_roms") && cfg_is(v, "on")) menu_opts |= OPT_BIG;
 			else if (!strncmp(k, "key", 3) && k[3] && !k[4] && *v) {
 				int n = k[3] >= '0' && k[3] <= '9' ? k[3] - '0' : k[3] == '*' ? 10 : k[3] == '#' ? 11 : -1;
 				if (*v == '/') v++;
@@ -949,7 +1000,8 @@ static void render_detail(int numfile) {
 			if (ok && f_lseek(&probe_fil, at) == FR_OK) f_read(&probe_fil, hdr, sizeof(hdr), &br);
 			f_close(&probe_fil);
 			strcpy(txt, "Size:   "); text_num(txt, e->size); text_add(txt, " bytes     Type: ");
-			text_add(txt, e->size > ROM_SIZE ? "too big for this cart (256K max)" :
+			text_add(txt, big_ok(e->size) ? "MegaCart from flash (no USB while it runs)" :
+			              e->size > ROM_SIZE ? "too big for this cart (256K max)" :
 			              m == 1 ? "ROM" : m == 3 ? "banked, 16K pages" :
 			              m == 4 ? "MegaCart, 4 banks" : m == 2 ? "MegaCart, 8 banks" : "MegaCart, 16 banks");
 			if (ok) {
@@ -1114,8 +1166,8 @@ int LoadGame(){
 		colecoMenu(1);
 		return 0;
 	}
-	if (entry->size > ROM_SIZE) {
-		menu_msg = "TOO BIG (256K MAX)";
+	if (entry->size > ROM_SIZE && !big_ok(entry->size)) {
+		menu_msg = (menu_opts & OPT_BIG) ? "NOT A 512K OR 1M MEGACART" : "TOO BIG (256K MAX)";
 		return 0;
 	}
 	// open by the 8.3 name: it always fits
@@ -1224,8 +1276,6 @@ void cart_parktest(uint32_t n1, uint32_t n2, uint32_t *got1, uint32_t *got2) {
 #endif
 
 #ifdef PICOLECO_DIAG
-#include "hardware/structs/ssi.h"
-#include "hardware/structs/xip_ctrl.h"
 // Diagnostic ("flashtest"): checksum n bytes of flash through XIP with the
 // flash clock divider set to div and the given RX sample delay. Lives in the
 // service zone and runs with interrupts off, so nothing executes from flash
@@ -1535,6 +1585,49 @@ int cart_restart(void) {
 	return cart_goto_menu();
 }
 
+// Running a ROM from flash. Flash reads are only fast enough with the flash clock
+// doubled (120 MHz: system clock 240 MHz / 2), the XIP cache off (so that every
+// read takes the same ~200ns, never the longer cache fill), and only if nothing else uses the
+// flash, which is where this firmware itself runs from. So core 0 stops for good,
+// in RAM, once the console has been restarted into the ROM: no USB until the cart
+// is reset (its button, or power).
+// (It lives in the service zone, which a ROM run from flash leaves alone.)
+static void __attribute__((noinline, noreturn, section(".svc_code.biggo"))) big_go(void) {
+	save_and_disable_interrupts();
+	ssi_hw->ssienr = 0; ssi_hw->baudr = 2; ssi_hw->rx_sample_dly = 1; ssi_hw->ssienr = 1;
+	xip_ctrl_hw->flush = 1;
+	while (!(xip_ctrl_hw->stat & XIP_STAT_FLUSH_READY_BITS));
+	// No XIP cache: a read that misses it fetches 8 bytes and is too slow for the
+	// console now and then. Without it every read fetches 4, always in time.
+	hw_clear_bits(&xip_ctrl_hw->ctrl, XIP_CTRL_EN_BITS);
+	// restart the console: RST 0 on its data bus while the cartridge is not selected, as reset()
+	for (int i = 0; i < 3; i++) {
+		uint32_t t0 = timer_hw->timerawl;
+		while ((((gpio_get_all() & FLAG_MASK)>>FCE0_PIN)!=0b1111) && ((timer_hw->timerawl - t0) < 100000));
+		SET_DATA_MODE_OUT;
+		gpio_put_masked(DATA_PIN_MASK,0xc7<<16);
+		t0 = timer_hw->timerawl;
+		while ((timer_hw->timerawl - t0) < 3000);
+		SET_DATA_MODE_IN;
+	}
+	for (;;) ;
+}
+
+static void cart_big_start(int size) {
+	romsize = size;
+	big_mask = size / 0x4000 - 1;
+	bksw = 6;
+	cart_state = CART_GAME;
+	tud_disconnect();
+	busy_wait_ms(30);
+	core1_stop();
+	set_sys_clock_khz(240000, false);
+	bankswitch = 6;
+	core1_start(core1_main);
+	busy_wait_ms(5);            // core1 is in its RAM loop by now
+	big_go();
+}
+
 // "launch": start a ROM that is stored on the cart.
 // <0: error (console is left in the menu), 0 ok, 1 started but not seen restarting
 int cart_launch(const char *name) {
@@ -1553,6 +1646,23 @@ int cart_launch(const char *name) {
 	if (f_open(&fil, name, FA_READ) != FR_OK) goto unmount;
 	size = f_size(&fil);
 	rc = -4;
+	if (big_ok(size)) {
+		// Too big for RAM: note where each 512 bytes of it are in flash, keep
+		// only the fixed bank (the last 16k) in RAM.
+		const uint8_t **tbl = (const uint8_t **)(ROM + BIG_TABLE);
+		memset(ROM, 0xFF, BIG_TABLE + BIG_MAX / 512 * 4);    // (not the service zone: big_go runs there)
+		rc = -5;
+		for (int off = 0; off < size; off += 512) {
+			unsigned char b;
+			if (f_lseek(&fil, off) != FR_OK || f_read(&fil, &b, 1, &br) != FR_OK || br != 1) goto closefile;
+			tbl[off >> 9] = flash_fs_sector_xip(fil.sect);
+			if (!tbl[off >> 9]) goto closefile;
+		}
+		if (f_lseek(&fil, size - 0x4000) != FR_OK || f_read(&fil, ROM, 0x4000, &br) != FR_OK || br != 0x4000) goto closefile;
+		f_close(&fil);
+		f_mount(0, "", 1);
+		cart_big_start(size);       // does not return
+	}
 	if (size > ROM_SIZE || size < 2) goto closefile;
 	memset(ROM, 0xFF, ROM_SIZE);
 	rc = -5;

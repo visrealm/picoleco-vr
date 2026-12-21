@@ -112,10 +112,20 @@ the next time the menu starts.
     title=off           no title screen
     sgm_scan=off        do not check each page's ROMs for SGM use
     extensions=off      list names without .rom, .col, .bin
+    big_roms=on         also run 512K and 1M MegaCart ROMs (see below)
     key1=Games/x.rom    keypad 1 starts that ROM; key0 to key9, key* and key# are available
 
 A key with a ROM works from the title screen and from the menu. Held down at power on, it starts the
 ROM as soon as the cart is up. Lines that are not settings are ignored, so `#` can start a comment.
+
+### ROMs over 256K
+
+Off unless `big_roms=on` is set. A 512K or 1M MegaCart ROM does not fit in the Pico's memory, so it is
+read from the flash chip while it runs, and for that the cart has to give up everything else: USB
+goes away when such a ROM starts and stays away until the cart's reset button is pressed or the
+console is switched off. It also runs the flash chip at 120 MHz, which is faster than this firmware
+otherwise does, and has only been checked on one cart. ROMs of 256K and less are not affected by
+the setting.
 
 ## From the PC
 
@@ -140,6 +150,8 @@ text lines, so a terminal program works as well.
 `tools/picoleco_gui.py` is a window onto the same commands. It shows the cart's state and the
 console's hardware, browses the stored ROMs, uploads and deletes, edits the settings, and can run a
 ROM from the PC again each time the file changes, which suits an edit, build, test loop.
+With `pip install tkinterdnd2` it also takes files dragged onto it: on the run box to run a ROM, on
+the list to store files in the folder shown.
 
 How a reset from the PC works: the cart has no reset line to the console. It "parks" the Z80 on a few
 bytes of code that turn the screen and sound off and loop, swaps the ROM, then restarts the console
