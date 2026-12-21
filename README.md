@@ -4,8 +4,12 @@ A ColecoVision flash multicart on a Raspberry Pi Pico clone, with 256K ROMs, a n
 link to the PC that works while the cart is in a running console.
 
 PiCOLECO-VR is a fork of [PiCOLECO](https://github.com/aotta/PiCOLECO) by Andrea Ottaviani (aotta),
-made with his blessing. The hardware is his and is unchanged: the same PCB and the same Pico clone.
-This fork replaces the firmware and the menu. It is based on his firmware 1.0c.
+made with his blessing. It is based on his firmware 1.0c and replaces the firmware and the menu only.
+
+**This firmware is compatible with, and intended for, the original PiCOLECO hardware.** If you already
+have a PiCOLECO cart, it is a firmware update: nothing on the cart changes. The console needs no
+changes either. A PICO9918, an F18A and a Super Game Module are put to use when they are there, and
+none of them is required.
 
 | | |
 |---|---|
@@ -33,7 +37,8 @@ The screen pictures are from an emulator running the real menu program.
 
 ## Hardware
 
-Build the cart as described in the [original project](https://github.com/aotta/PiCOLECO): the KiCad
+The hardware is the original PiCOLECO cart, unchanged: the same PCB and the same Pico clone. Build
+it as described in the [original project](https://github.com/aotta/PiCOLECO): the KiCad
 project and gerbers are in `PCB`, a printable shell is in `3DModel`. You need the PCB, a diode, a push
 button and the Pico clone.
 
