@@ -722,10 +722,10 @@ static void render_list(int n) {
 		unsigned char colour = 0xE4;                    // grey on dark blue
 		memset(ch, ' ', 80);
 		if (i < n) {
-			for (int k = 0; k < 48; k++) ch[2 + k] = (e[16 + k] >= 32 && e[16 + k] < 127) ? e[16 + k] : ' ';
+			for (int k = 0; k < 48; k++) ch[3 + k] = (e[16 + k] >= 32 && e[16 + k] < 127) ? e[16 + k] : ' ';
 			memcpy(ch + 55, e + 1, 6);
 			for (int k = 0; k < 8; k++) ch[65 + k] = e[7 + k] ? e[7 + k] : ' ';
-			if (e[0] & 1) { colour = 0xB4; ch[1] = 13; }  // directory: light yellow, with a folder beside it
+			if (e[0] & 1) { colour = 0xB4; ch[1] = 13; ch[2] = 14; }  // directory: light yellow, with a folder beside it
 			if (e[0] & 2) colour = 0x54;                // cannot run: light blue
 			DIR_ENTRY *de = (DIR_ENTRY *)&files[0] + fileda + i;
 			e[0] &= 3; e[15] = 0;
@@ -735,7 +735,7 @@ static void render_list(int n) {
 				if (de->sgm == 3 && !sgm_fitted) { colour = 0x54; e[0] |= 4; }   // needs a module that is not there
 			}
 		} else if (n == 0 && i == 1)
-			memcpy(ch + 2, "(no ROMs here)", 14);
+			memcpy(ch + 3, "(no ROMs here)", 14);
 		ch[0] = 2;                                      // window border
 		ch[79] = total <= page_len ? 2 : (i >= thumb0 && i <= thumb1) ? 8 : 7;   // border / scroll bar
 		memset(at, colour, 80);
