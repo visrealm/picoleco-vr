@@ -470,9 +470,8 @@ char *get_filename_ext(char *filename) {
 
 int is_valid_file(char *filename) {
 	char *ext = get_filename_ext(filename);
-	if (strcasecmp(ext, "BIN") == 0 || strcasecmp(ext, "ROM") == 0  || strcasecmp(ext, "CV") )
-		return 1;
-	return 0;
+	return strcasecmp(ext, "ROM") == 0 || strcasecmp(ext, "COL") == 0 ||
+	       strcasecmp(ext, "BIN") == 0 || strcasecmp(ext, "CV") == 0;
 }
 
 SVC_BSS FILINFO fno;
