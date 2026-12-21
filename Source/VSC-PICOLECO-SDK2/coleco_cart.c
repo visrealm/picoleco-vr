@@ -324,7 +324,7 @@ static void __not_in_flash_func(core1_serve)(void) {
 			if (driving) { SET_DATA_MODE_IN; driving = 0; }
 			continue;
 		} else {
-			// (the XIP cache is off, see big_go: every flash read is a fetch, so do it once)
+			// (not through the XIP cache: every flash read is a fetch, so do it once)
 			if (addr!=fetched) {
 				uint32_t a = addr - 0x4000;
 				val = bt[a>>9][a&511];
@@ -1000,7 +1000,7 @@ static void render_detail(int numfile) {
 			if (ok && f_lseek(&probe_fil, at) == FR_OK) f_read(&probe_fil, hdr, sizeof(hdr), &br);
 			f_close(&probe_fil);
 			strcpy(txt, "Size:   "); text_num(txt, e->size); text_add(txt, " bytes     Type: ");
-			text_add(txt, big_ok(e->size) ? "MegaCart from flash (no USB while it runs)" :
+			text_add(txt, big_ok(e->size) ? "MegaCart, runs from flash" :
 			              e->size > ROM_SIZE ? "too big for this cart (256K max)" :
 			              m == 1 ? "ROM" : m == 3 ? "banked, 16K pages" :
 			              m == 4 ? "MegaCart, 4 banks" : m == 2 ? "MegaCart, 8 banks" : "MegaCart, 16 banks");
@@ -1140,6 +1140,7 @@ static void utoa_dec(char *dst, unsigned v) {    // sprintf("%d") without draggi
 
 // returns 1 when a game was started, 0 when we are still in the menu
 int cart_launch(const char *name);
+static void big_clock(bool on);
 
 int LoadGame(){
 	int numfile=ROM[0xf001]+fileda-1;
@@ -1442,6 +1443,7 @@ static void cart_start_menu(void) {
 int cart_goto_menu(void) {
 	if (cart_state == CART_NOCONSOLE || cart_state == CART_ERROR) return -1;
 	cart_park();
+	big_clock(false);
 	if (svc_active) svc_leave();        // forget whatever the menu was looking at
 	svc_enter();
 	menu_image();
@@ -1558,6 +1560,7 @@ static int mapper_for(const unsigned char *hdr, int size) {
 int cart_usb_begin(void) {
 	if (cart_state == CART_NOCONSOLE || cart_state == CART_ERROR) return -1;
 	cart_park();
+	big_clock(false);
 	svc_leave();
 	bankswitch = 1;
 	memset(ROM, 0xFF, ROM_SIZE);
@@ -1587,47 +1590,47 @@ int cart_restart(void) {
 
 // Running a ROM from flash, the way mvancopp1's fork of PiCOLECO does
 // (https://github.com/mvancopp1/PiCOLECO): a table of where each 512 bytes of
-// the file are, and nothing else going on. Flash reads are only fast enough with the flash clock
-// doubled (120 MHz: system clock 240 MHz / 2), the XIP cache off (so that every
-// read takes the same ~200ns, never the longer cache fill), and only if nothing else uses the
-// flash, which is where this firmware itself runs from. So core 0 stops for good,
-// in RAM, once the console has been restarted into the ROM: no USB until the cart
-// is reset (its button, or power).
-// (It lives in the service zone, which a ROM run from flash leaves alone.)
-static void __attribute__((noinline, noreturn, section(".svc_code.biggo"))) big_go(void) {
-	save_and_disable_interrupts();
-	ssi_hw->ssienr = 0; ssi_hw->baudr = 2; ssi_hw->rx_sample_dly = 1; ssi_hw->ssienr = 1;
+// the file are. Flash reads are only fast enough with the flash clock doubled
+// (120 MHz: system clock 240 MHz / 2), and only if they do not go through the
+// XIP cache, where a miss fetches 8 bytes and is late now and then: core1 reads
+// through the uncached alias of the flash, 4 bytes fetched per read, ~200ns.
+// The cache is left to the rest of the firmware, which runs from it without
+// touching the flash once it is warm, so USB stays up. (A command from the PC
+// brings in code that is not cached, and each such fetch can make one read of
+// the game late.)
+static bool big_fast;
+static void __attribute__((noinline, section(".svc_code.bigclk"))) flash_clkdiv(uint32_t div) {
+	uint32_t ints = save_and_disable_interrupts();
+	ssi_hw->ssienr = 0; ssi_hw->baudr = div; ssi_hw->rx_sample_dly = 1; ssi_hw->ssienr = 1;
 	xip_ctrl_hw->flush = 1;
 	while (!(xip_ctrl_hw->stat & XIP_STAT_FLUSH_READY_BITS));
-	// No XIP cache: a read that misses it fetches 8 bytes and is too slow for the
-	// console now and then. Without it every read fetches 4, always in time.
-	hw_clear_bits(&xip_ctrl_hw->ctrl, XIP_CTRL_EN_BITS);
-	// restart the console: RST 0 on its data bus while the cartridge is not selected, as reset()
-	for (int i = 0; i < 3; i++) {
-		uint32_t t0 = timer_hw->timerawl;
-		while ((((gpio_get_all() & FLAG_MASK)>>FCE0_PIN)!=0b1111) && ((timer_hw->timerawl - t0) < 100000));
-		SET_DATA_MODE_OUT;
-		gpio_put_masked(DATA_PIN_MASK,0xc7<<16);
-		t0 = timer_hw->timerawl;
-		while ((timer_hw->timerawl - t0) < 3000);
-		SET_DATA_MODE_IN;
-	}
-	for (;;) ;
+	restore_interrupts(ints);
 }
 
-static void cart_big_start(int size) {
+// (core1 is parked whenever this is called: nothing is reading the flash for the
+// console, and ROM[] holds nothing that is still wanted)
+static void big_clock(bool on) {
+	if (on == big_fast) return;
+	// flash_clkdiv lives in the service zone; a ROM may have been loaded over it
+	if (!svc_active) memcpy(__svc_code_start__, __svc_code_source__, __svc_code_end__ - __svc_code_start__);
+	if (on) {
+		set_sys_clock_khz(240000, false);
+		flash_clkdiv(2);
+	} else {
+		flash_clkdiv(PICO_FLASH_SPI_CLKDIV);
+		set_sys_clock_khz(270000, false);
+	}
+	big_fast = on;
+}
+
+static int cart_big_start(int size) {
 	romsize = size;
 	big_mask = size / 0x4000 - 1;
 	bksw = 6;
-	cart_state = CART_GAME;
-	tud_disconnect();
-	busy_wait_ms(30);
-	core1_stop();
-	set_sys_clock_khz(240000, false);
 	bankswitch = 6;
-	core1_start(core1_main);
-	busy_wait_ms(5);            // core1 is in its RAM loop by now
-	big_go();
+	big_clock(true);
+	cart_state = CART_GAME;
+	return cart_unpark() ? 0 : 1;
 }
 
 // "launch": start a ROM that is stored on the cart.
@@ -1641,6 +1644,7 @@ int cart_launch(const char *name) {
 
 	if (cart_state == CART_NOCONSOLE || cart_state == CART_ERROR) return -1;
 	cart_park();
+	big_clock(false);
 	// only read access is needed, and that works from the flash copy of the FS map
 	svc_leave();
 	if (f_mount(&FatFs, "", 1) != FR_OK) goto fail;
@@ -1652,18 +1656,19 @@ int cart_launch(const char *name) {
 		// Too big for RAM: note where each 512 bytes of it are in flash, keep
 		// only the fixed bank (the last 16k) in RAM.
 		const uint8_t **tbl = (const uint8_t **)(ROM + BIG_TABLE);
-		memset(ROM, 0xFF, BIG_TABLE + BIG_MAX / 512 * 4);    // (not the service zone: big_go runs there)
+		memset(ROM, 0xFF, BIG_TABLE + BIG_MAX / 512 * 4);    // (not the service zone: flash_clkdiv is there)
 		rc = -5;
 		for (int off = 0; off < size; off += 512) {
 			unsigned char b;
 			if (f_lseek(&fil, off) != FR_OK || f_read(&fil, &b, 1, &br) != FR_OK || br != 1) goto closefile;
-			tbl[off >> 9] = flash_fs_sector_xip(fil.sect);
-			if (!tbl[off >> 9]) goto closefile;
+			const uint8_t *at = flash_fs_sector_xip(fil.sect);
+			if (!at) goto closefile;
+			tbl[off >> 9] = at + (XIP_NOCACHE_NOALLOC_BASE - XIP_BASE);      // read past the XIP cache
 		}
 		if (f_lseek(&fil, size - 0x4000) != FR_OK || f_read(&fil, ROM, 0x4000, &br) != FR_OK || br != 0x4000) goto closefile;
 		f_close(&fil);
 		f_mount(0, "", 1);
-		cart_big_start(size);       // does not return
+		return cart_big_start(size);
 	}
 	if (size > ROM_SIZE || size < 2) goto closefile;
 	memset(ROM, 0xFF, ROM_SIZE);

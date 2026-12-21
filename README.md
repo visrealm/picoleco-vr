@@ -121,12 +121,12 @@ ROM as soon as the cart is up. Lines that are not settings are ignored, so `#` c
 ### ROMs over 256K
 
 The method is from [mvancopp1's fork](https://github.com/mvancopp1/PiCOLECO) of PiCOLECO.
+
 Off unless `big_roms=on` is set. A 512K or 1M MegaCart ROM does not fit in the Pico's memory, so it is
-read from the flash chip while it runs, and for that the cart has to give up everything else: USB
-goes away when such a ROM starts and stays away until the cart's reset button is pressed or the
-console is switched off. It also runs the flash chip at 120 MHz, which is faster than this firmware
-otherwise does, and has only been checked on one cart. ROMs of 256K and less are not affected by
-the setting.
+read from the flash chip while it runs. For that the cart runs the flash chip at 120 MHz, faster than
+this firmware otherwise does, which has only been checked on one cart. USB keeps working, but a
+command sent from the PC while such a ROM runs can cost the game a late read, so expect the odd
+glitch if you do more than reset it. ROMs of 256K and less are not affected by the setting.
 
 ## From the PC
 
