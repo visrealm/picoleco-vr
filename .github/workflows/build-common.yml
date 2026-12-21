@@ -46,7 +46,7 @@ jobs:
       uses: ilammy/msvc-dev-cmd@v1
 
     - name: Configure CMake
-      run: cmake -S Source/VSC-PICOLECO-SDK2 -B build -G Ninja -DPICO_SDK_FETCH_FROM_GIT=ON "-DPICO_SDK_FETCH_FROM_GIT_TAG=${{ env.PICO_SDK_TAG }}"
+      run: cmake -S Source/VSC-PICOLECO-SDK2 -B build -G Ninja -DPICO_SDK_FETCH_FROM_GIT=ON "-DPICO_SDK_FETCH_FROM_GIT_TAG:STRING=${{ env.PICO_SDK_TAG }}"
 
     - name: Build Firmware
       run: cmake --build build
@@ -101,7 +101,7 @@ jobs:
         fi
 
     - name: Configure CMake
-      run: cmake -S Source/VSC-PICOLECO-SDK2 -B build -G Ninja -DPICO_SDK_FETCH_FROM_GIT=ON "-DPICO_SDK_FETCH_FROM_GIT_TAG=$PICO_SDK_TAG"
+      run: cmake -S Source/VSC-PICOLECO-SDK2 -B build -G Ninja -DPICO_SDK_FETCH_FROM_GIT=ON "-DPICO_SDK_FETCH_FROM_GIT_TAG:STRING=$PICO_SDK_TAG"
 
     - name: Build Firmware
       run: cmake --build build
@@ -138,7 +138,7 @@ jobs:
         release: '14.2.Rel1'
 
     - name: Configure CMake
-      run: cmake -S Source/VSC-PICOLECO-SDK2 -B build -G Ninja -DPICO_SDK_FETCH_FROM_GIT=ON "-DPICO_SDK_FETCH_FROM_GIT_TAG=$PICO_SDK_TAG"
+      run: cmake -S Source/VSC-PICOLECO-SDK2 -B build -G Ninja -DPICO_SDK_FETCH_FROM_GIT=ON "-DPICO_SDK_FETCH_FROM_GIT_TAG:STRING=$PICO_SDK_TAG"
 
     - name: Build Firmware
       run: cmake --build build

@@ -7,7 +7,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <sys/mman.h>
+#endif
 #include "hardware/flash.h"
 #include "ff.h"
 #include "fatfs_disk.h"
@@ -66,7 +70,11 @@ static int verify(const char *name, unsigned seed, unsigned size) {
 }
 
 int main(void) {
+#ifdef _WIN32
     flash = VirtualAlloc((void *)(uintptr_t)XIP_BASE, FLASH_BYTES, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+#else
+    flash = mmap((void *)(uintptr_t)XIP_BASE, FLASH_BYTES, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+#endif
     if (flash != (void *)(uintptr_t)XIP_BASE) { printf("cannot map simulated flash\n"); return 2; }
     memset(flash, 0xFF, FLASH_BYTES);
 
