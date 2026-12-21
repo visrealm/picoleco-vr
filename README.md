@@ -12,7 +12,7 @@ This fork replaces the firmware and the menu. It is based on his firmware 1.0c.
 | ![Title screen](Pictures/vr/title.png) | ![The menu in 80x48](Pictures/vr/menu-80x48.png) |
 | Title screen | The menu in 80x48 on a PICO9918, with the details panel |
 | ![The menu in 40x24](Pictures/vr/menu-40x24.png) | ![The cart](Pictures/picocv1.jpg) |
-| The menu in 40x24 on a TMS9918 | The cart (photo from the original project) |
+| The menu in 40x24 on a TMS9928A | The cart (photo from the original project) |
 
 The screen pictures are from an emulator running the real menu program.
 
@@ -25,7 +25,7 @@ The screen pictures are from an emulator running the real menu program.
 * **Control from the PC**: upload a ROM into RAM and run it, start a stored ROM, reset the console,
   return to the menu. There is a command line tool and a small window for it.
 * **A new menu**: folders, long file names, a details panel, free space, and live updates when the PC
-  changes the files. 80x48 or 80x24 text on a PICO9918 or F18A, 40x24 on a TMS9918.
+  changes the files. 80x48 or 80x24 text on a PICO9918 or F18A, 40x24 on a TMS9928A.
 * **Fast start**: the menu is up about 20 ms after the cart gets power.
 * **Hardware detection**: PICO9918, F18A and the Super Game Module are detected and shown, and each
   ROM is checked for whether it needs the SGM.

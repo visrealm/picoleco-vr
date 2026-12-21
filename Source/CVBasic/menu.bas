@@ -6,7 +6,7 @@
 	'
 	' - Title screen: the original PiCOLECO title, plus fork / version / VDP lines
 	' - File list: 80x48 on a PICO9918 (firmware 1.1+), 80x24 on an F18A,
-	'   40x24 on a TMS9918
+	'   40x24 on a TMS9928A
 	'
 	' The cartridge has no write line, so the menu talks to the firmware by
 	' *reading* addresses: a read of $F000+n is command n, a read of $F100+n
@@ -169,7 +169,7 @@
 	' PICOLECO.CFG can also ask for less than the VDP can do
 	c = opts
 	IF c AND 2 THEN rows48 = 0
-	IF c AND 1 THEN vdp_type = VDP_TMS : rows48 = 0	' from here on: lay it out as for a TMS9918
+	IF c AND 1 THEN vdp_type = VDP_TMS : rows48 = 0	' from here on: lay it out as for a TMS9928A
 	GOSUB text_init
 	cmd = CMD_PAGELEN + list_rows : GOSUB do_cmd
 	sel = PEEK(#INFO_SEL)		' where we were before the cart was reset

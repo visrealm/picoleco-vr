@@ -232,7 +232,7 @@ class App:
         seen = n("vdp") > 0
         ver = n("vdp_version")
         mode = "40 column" if n("menu_opts") & 1 or n("vdp") == 1 else "80x48" if n("menu_rows") > 30 else "80x24"
-        video = {1: "TMS9918", 2: "F18A", 3: "PICO9918" + (" v%d.%d" % (ver >> 4, ver & 15) if ver else "")}.get(n("vdp"))
+        video = {1: "TMS9928A", 2: "F18A", 3: "PICO9918" + (" v%d.%d" % (ver >> 4, ver & 15) if ver else "")}.get(n("vdp"))
         video = "%s (%s menu)" % (video, mode) if video else "not reported yet"
         t = {
             "console": "-" if gone else "ColecoVision, powered" if n("console") else "none (cart is on USB power only)",

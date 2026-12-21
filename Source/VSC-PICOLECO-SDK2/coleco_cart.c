@@ -358,7 +358,7 @@ static uint8_t __not_in_flash("cart") park_img[PARK_LOOP + 3] = {
 	0x3E, 0xC0, 0xD3, 0xBF,     //       R50 = $C0: the menu leaves an F18A / PICO9918 unlocked and in
 	0x3E, 0xB2, 0xD3, 0xBF,     //       80 columns; this puts its registers back and locks it, and
 	                            //       on a PICO9918 (bit 6) the palette too
-	                            //       (a TMS9918 takes it as R2, which every game sets anyway)
+	                            //       (a TMS9928A takes it as R2, which every game sets anyway)
 	0x3E, 0x80, 0xD3, 0xBF,     //       LD A,$80 / OUT ($BF),A
 	0x3E, 0x81, 0xD3, 0xBF,     //       LD A,$81 / OUT ($BF),A   R1 = 16k, blank, no interrupt
 	0x3E, 0x9F, 0xD3, 0xFF,     //       sound: all four channels off
@@ -446,7 +446,7 @@ static uint8_t sgm_fitted;  // the menu found a Super Game Module in the console
 #define OPT_NOEXT 16
 static uint8_t menu_opts;
 int cart_sgm(void) { return sgm_fitted; }
-static uint8_t vdp_kind, vdp_ver;     // as the menu reports them: 1 TMS9918, 2 F18A, 3 PICO9918; its firmware version
+static uint8_t vdp_kind, vdp_ver;     // as the menu reports them: 1 TMS9928A, 2 F18A, 3 PICO9918; its firmware version
 void cart_hw(int out[4]);
 
 int num_dir_entries = 0; // how many entries in the current directory

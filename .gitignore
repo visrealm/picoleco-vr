@@ -1,3 +1,4 @@
 Source/VSC-PICOLECO-SDK2/build/
 Source/VSC-PICOLECO-SDK2/test/*.exe
 *.uf2
+__pycache__/
