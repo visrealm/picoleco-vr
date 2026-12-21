@@ -173,6 +173,8 @@ static void cmd_info(void)
   kv("stack_free", stack_free());
   kv("core1_stack_free", cart_core1_stack_free());
   kv("usb_restarts", usb_restarts());
+  { uint32_t b[4]; cart_boot_stats(b);
+    kv("boot_init_us", b[0]); kv("boot_serve_us", b[1]); kv("boot_menu_us", b[2]); kv("boot_forced_resets", b[3]); }
   kv("ram_free", (unsigned)(uintptr_t)__ram_free);
   out("OK\r\n");
 }
@@ -282,6 +284,26 @@ static void execute(char *l)
     result(cart_goto_menu());
   }
 #endif
+#ifdef PICOLECO_DIAG
+  else if (!strcmp(c, "boottrace")) {
+    const uint32_t *b; uint32_t n = cart_boot_trace(&b);
+    kv("n", n);
+    for (uint32_t i = 0; i < n; i++) {
+      out_hex8(b[2*i]); out(" "); out_u(b[2*i+1]); out("\r\n");
+      if ((i & 15) == 15) { usb_flush(); usb_pump(); }
+    }
+    out("OK\r\n");
+  }
+  else if (!strcmp(c, "flashtest")) {
+    // flashtest <sys clock kHz> <divider> <rx sample delay> <passes>
+    char *a1 = word(&l), *a2 = word(&l), *a3 = word(&l), *a4 = word(&l);
+    uint32_t ref = 0;
+    if (!a4) { out("ERR usage: flashtest <khz> <div> <dly> <passes>\r\n"); done(); return; }
+    int bad = cart_flashtest(num(a1), num(a2), num(a3), num(a4), &ref);
+    if (bad < 0) { out("ERR flashtest "); out_u((unsigned)-bad); out("\r\n"); }
+    else { kv("bad", (unsigned)bad); out("ref="); out_hex8(ref); out("\r\nOK\r\n"); }
+  }
+#endif
   else if (!strcmp(c, "fakeconsole")) { char *p = word(&l); cart_fake_console(!p || *p != '0'); out("OK\r\n"); }
   else if (cart_get_state() == CART_ERROR) out("ERR cart stopped with an error (see info) - \"reboot\" it\r\n");
   else if (!strcmp(c, "run")) cmd_run(l);
@@ -289,8 +311,8 @@ static void execute(char *l)
   else if (!strcmp(c, "menu")) result(cart_goto_menu());
   else if (!strcmp(c, "launch")) { char *p = rest(&l); if (p) result(cart_launch(p)); else out("ERR usage: launch <path>\r\n"); }
   else if (!strcmp(c, "ls")) cmd_ls(l);
-  else if (!strcmp(c, "put")) cmd_put(l);
-  else if (!strcmp(c, "rm")) cmd_rm(l);
+  else if (!strcmp(c, "put")) { cmd_put(l); cart_fs_changed(); }
+  else if (!strcmp(c, "rm")) { cmd_rm(l); cart_fs_changed(); }
   else out("ERR unknown command (info run reset menu launch ls put rm reboot bootsel)\r\n");
   done();
 }

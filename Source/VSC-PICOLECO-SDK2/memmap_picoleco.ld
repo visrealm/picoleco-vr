@@ -153,6 +153,7 @@ SECTIONS
     {
         __svc_code_start__ = .;
         *flash.c.obj(.time_critical*)
+        *(.svc_code*)
         . = ALIGN(4);
         __svc_code_end__ = .;
     } > ROMBUF AT> FLASH

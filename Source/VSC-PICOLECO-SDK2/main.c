@@ -17,12 +17,14 @@
 //
 */
 
+#include "hardware/timer.h"
 #include <string.h>
 
 #include "pico/stdlib.h"
 #include "pico/time.h"
 #include "hardware/sync.h"
 #include "tusb.h"
+#include "hardware/structs/usb.h"
 
 #include "coleco_cart.h"
 #include "fatfs_disk.h"
@@ -58,6 +60,16 @@ static intptr_t *usb_jb;        // innermost active guard (core 0, thread mode)
 static unsigned usb_restart_count;
 
 unsigned usb_restarts(void) { return usb_restart_count; }
+// A PC is talking to us: it sends a frame number every millisecond while it is.
+// (With no way to sense VBUS, an unplugged cable looks like nothing at all, and
+// the idle lines float instead of reading as a suspended bus.)
+bool usb_connected(void)
+{
+  static uint32_t last_frame, last_change;
+  uint32_t frame = usb_hw->sof_rd, now = timer_hw->timerawl;
+  if (frame != last_frame) { last_frame = frame; last_change = now; }
+  return tud_mounted() && (now - last_change) < 200000;
+}
 
 void __attribute__((noreturn)) picoleco_panic(const char *fmt, ...)
 {
@@ -102,6 +114,10 @@ int main(void)
 {
   stack_paint();
   cart_init();      // clocks, pins, service zone (flash FS)
+  // The console is already being served. After a reset that was not a power
+  // cycle the PC must see us gone from the bus for long enough to notice,
+  // or it keeps talking to a device that no longer has its address.
+  while (timer_hw->timerawl < 500000) tight_loop_contents();
   tusb_init();
 
   while (1) {

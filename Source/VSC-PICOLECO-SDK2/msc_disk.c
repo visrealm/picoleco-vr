@@ -183,6 +183,7 @@ int32_t tud_msc_write10_cb(uint8_t lun, uint32_t lba, uint32_t offset, uint8_t* 
   // we need to sync the flash but only do it when activity dies down :-)
   // (done from msc_task() in the main loop, not from an alarm IRQ)
   last_write = get_absolute_time();
+  cart_fs_changed();
   written = true;
   sync_at = make_timeout_time_ms(250);
   sync_pending = true;

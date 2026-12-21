@@ -34,6 +34,12 @@ add_executable(PICOLECO_cart)
 # core 0 stack; whatever is left of the 8k after .data/.bss (the link fails if it does not fit)
 set(PICOLECO_STACK_SIZE 3072 CACHE STRING "core 0 stack size")
 
+# bench diagnostics over USB (parktest, flashtest); costs always-on RAM
+option(PICOLECO_DIAG "Include diagnostic USB commands" OFF)
+if (PICOLECO_DIAG)
+    target_compile_definitions(PICOLECO_cart PRIVATE PICOLECO_DIAG=1)
+endif()
+
 # 16megs of flash on purple pico clones
 target_compile_definitions(PICOLECO_cart PRIVATE
     PICO_FLASH_SIZE_BYTES=16777216

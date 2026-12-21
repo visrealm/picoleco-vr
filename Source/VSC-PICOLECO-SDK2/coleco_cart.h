@@ -43,8 +43,13 @@ int  cart_restart(void);
 int  cart_goto_menu(void);
 int  cart_launch(const char *name);
 void cart_fake_console(bool on);
+int cart_flashtest(uint32_t khz, uint32_t div, uint32_t dly, uint32_t passes, uint32_t *ref_out);
 void cart_parktest(uint32_t n1, uint32_t n2, uint32_t *got1, uint32_t *got2);
 unsigned cart_core1_stack_free(void);
+void cart_boot_stats(uint32_t out[4]);
+bool usb_connected(void);
+void cart_fs_changed(void);       // the PC wrote to the filesystem
+uint32_t cart_boot_trace(const uint32_t **buf);
 
 void usb_sleep_ms(uint32_t ms);
 // guarded calls into the USB stack (main.c): a TinyUSB panic restarts USB
