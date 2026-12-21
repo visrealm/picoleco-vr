@@ -21,6 +21,11 @@ from picoleco import Cart, MAPPERS
 
 ROM_TYPES = [("ColecoVision ROMs", "*.rom *.col *.bin"), ("All files", "*.*")]
 
+try:
+    from tkinterdnd2 import DND_FILES, TkinterDnD      # optional: pip install tkinterdnd2
+except ImportError:
+    DND_FILES = None
+
 
 class CartError(Exception):
     pass
@@ -95,7 +100,7 @@ class App:
 
         # menu settings: each box is one line of PICOLECO.CFG on the cart
         self.OPTS = (("columns", "40", 1, "40 columns"), ("rows", "24", 2, "24 rows"), ("title", "off", 4, "No title screen"),
-                     ("sgm_scan", "off", 8, "No SGM scan"), ("extensions", "off", 16, "Hide extensions"))
+                     ("sgm_scan", "off", 8, "No SGM scan"), ("extensions", "off", 16, "Hide extensions"), ("big_roms", "on", 32, "ROMs over 256K"))
         self.optvar = {}
         self.opts_seen = None
         mset = ttk.LabelFrame(root, text="Menu settings (PICOLECO.CFG)", padding=8)
@@ -150,6 +155,12 @@ class App:
         self.progress.pack(fill="x", padx=8, pady=(8, 0))
         self.log = tk.Text(root, height=6, state="disabled", wrap="word", font=("Consolas", 9))
         self.log.pack(fill="x", padx=8, pady=8)
+
+        self.drops(dev, lambda files: files and self.dev_choose(files[0]))
+        self.drops(lib, self.upload)
+        if DND_FILES:
+            dev["text"] += ": drop a ROM here"
+            lib["text"] += ": drop files in the list to store them"
 
         threading.Thread(target=self.worker, daemon=True).start()
         self.refresh()
@@ -281,8 +292,14 @@ class App:
             self.simple("bootsel")
 
     # ---- run from PC ----
-    def dev_choose(self):
-        f = filedialog.askopenfilename(filetypes=ROM_TYPES)
+    # files dragged onto the window (needs tkinterdnd2)
+    def drops(self, widget, fn):
+        if DND_FILES:
+            widget.drop_target_register(DND_FILES)
+            widget.dnd_bind("<<Drop>>", lambda e: fn([f for f in self.root.tk.splitlist(e.data) if os.path.isfile(f)]))
+
+    def dev_choose(self, f=None):
+        f = f or filedialog.askopenfilename(filetypes=ROM_TYPES)
         if f:
             self.dev_file, self.dev_stamp = f, None
             self.dev_name["text"] = os.path.basename(f)
@@ -344,8 +361,8 @@ class App:
             self.submit("start", lambda: cart_do(self.port, "launch " + p)[1],
                         lambda ok: self.say("started %s%s" % (p, ok[2:])))
 
-    def upload(self):
-        files = filedialog.askopenfilenames(filetypes=ROM_TYPES)
+    def upload(self, files=None):
+        files = files or filedialog.askopenfilenames(filetypes=ROM_TYPES)
         for f in files:
             try:
                 data = open(f, "rb").read()
@@ -373,7 +390,7 @@ def main():
     port = None
     if "--port" in sys.argv:
         port = sys.argv[sys.argv.index("--port") + 1]
-    root = tk.Tk()
+    root = TkinterDnD.Tk() if DND_FILES else tk.Tk()
     App(root, port)
     root.mainloop()
 
