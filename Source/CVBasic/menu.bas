@@ -146,8 +146,8 @@
 	' File list
 	'
 	GOSUB text_init
-	cmd = CMD_PAGELEN + list_rows : GOSUB do_cmd
 	IF sgm THEN cmd = CMD_SGM : GOSUB do_cmd
+	cmd = CMD_PAGELEN + list_rows : GOSUB do_cmd
 	sel = PEEK(#INFO_SEL)		' where we were before the cart was reset
 	IF sel >= PEEK(#INFO_N) THEN sel = 0
 	GOSUB draw_frame
@@ -386,6 +386,7 @@ draw_frame:	PROCEDURE
 	col = 2 : #src = VARPTR col_name(0) : GOSUB line_str
 	col = size_x + 2 : #src = VARPTR col_size(0) : GOSUB line_str
 	IF type_x THEN col = type_x : #src = VARPTR col_type(0) : GOSUB line_str
+	IF cols = 80 THEN col = 74 : #src = VARPTR stat_sgm(0) : GOSUB line_str
 	bar = BOX_V : GOSUB line_sides
 	row = 2 : attr = ATTR_HEAD : inv = 0 : GOSUB line_out_in
 	' details panel: a line across, then three rows the cartridge fills in

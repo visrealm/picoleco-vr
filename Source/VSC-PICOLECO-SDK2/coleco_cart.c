@@ -435,7 +435,10 @@ typedef struct {
 	char filename[13];
 	char long_filename[64];
 	uint32_t size;
+	char sgm;               // 0 not looked at yet, 1 no, 2 uses its sound chip, 3 needs its RAM
 } DIR_ENTRY;
+static uint8_t sgm_fitted;  // the menu found a Super Game Module in the console
+int cart_sgm(void) { return sgm_fitted; }
 
 int num_dir_entries = 0; // how many entries in the current directory
 
@@ -481,7 +484,7 @@ int read_directory(char *path) {
 				dst->isDir = 1;
 				strcpy(dst->filename, "..");
 				strcpy(dst->long_filename, "..");
-				dst->size = 0;
+				dst->size = 0; dst->sgm = 0;
 				dst++;
 				num_dir_entries++;
 			}
@@ -497,7 +500,7 @@ int read_directory(char *path) {
 				// long file name
 				strncpy(dst->long_filename, fno.fname, 63);
 				dst->long_filename[63] = 0;
-				dst->size = fno.fsize;
+				dst->size = fno.fsize; dst->sgm = 0;
 				// 8.3 name
 				if (fno.altname[0])
 		            strcpy(dst->filename, fno.altname);
@@ -722,6 +725,11 @@ static void render_list(int n) {
 			for (int k = 0; k < 8; k++) ch[65 + k] = e[7 + k] ? e[7 + k] : ' ';
 			if (e[0] & 1) colour = 0xB4;                // directory: light yellow
 			if (e[0] & 2) colour = 0x54;                // cannot run: light blue
+			DIR_ENTRY *de = (DIR_ENTRY *)&files[0] + fileda + i;
+			if (!e[0] && de->sgm >= 2) {
+				memcpy(ch + 74, de->sgm == 3 ? "Yes" : "Snd", 3);
+				if (de->sgm == 3 && !sgm_fitted) colour = 0x54;     // needs a module that is not there
+			}
 		} else if (n == 0 && i == 1)
 			memcpy(ch + 2, "(no ROMs here)", 14);
 		ch[0] = 2;                                      // window border
@@ -788,6 +796,53 @@ static void detail_row(int row, const char *s) {
 	for (; s[i] && i < 76; i++) d[2 + i] = (s[i] >= 32 && s[i] < 127) ? s[i] : ' ';
 	d[0] = d[79] = 2;
 }
+// Does a ROM use a Super Game Module? Needing its RAM shows as LD A,1 / OUT ($53),A;
+// using only its sound chip as OUT ($50),A with OUT ($51),A a few bytes on.
+static void sgm_scan(DIR_ENTRY *e) {
+	UINT br = 0;
+	uint32_t w = 0, pos = 0, sel_at = 0;
+	char found = 1;
+	if (e->isDir || e->size > ROM_SIZE) { e->sgm = 1; return; }
+	strcpy(path, curPath); strcat(path, "/"); strcat(path, e->filename);
+	if (f_mount(&probe_fs, "", 1) != FR_OK) return;
+	if (f_open(&probe_fil, path, FA_READ) == FR_OK) {
+		while (found != 3 && f_read(&probe_fil, crc_buf, sizeof(crc_buf), &br) == FR_OK && br) {
+			for (UINT i = 0; i < br; i++) {
+				w = (w << 8) | crc_buf[i];
+				pos++;
+				if (w == 0x3E01D353) { found = 3; break; }
+				if ((w & 0xFFFF) == 0xD350) sel_at = pos;
+				else if ((w & 0xFFFF) == 0xD351 && sel_at && pos - sel_at <= 8) found = 2;
+			}
+		}
+		f_close(&probe_fil);
+		e->sgm = found;
+	}
+	f_mount(0, "", 1);
+}
+
+// The second pass over a page: one file each time round while the menu is idle,
+// then the list is drawn again with what was found.
+static bool scan_on, scan_changed;
+static void scan_step(void) {
+	if (!scan_on) return;
+	DIR_ENTRY *en = (DIR_ENTRY *)&files[0];
+	int to = filea > num_dir_entries ? num_dir_entries : filea;
+	for (int i = fileda; i < to; i++)
+		if (!en[i].sgm) {
+			sgm_scan(&en[i]);
+			if (!en[i].sgm) en[i].sgm = 1;      // could not be read: do not try again
+			if (en[i].sgm >= 2) scan_changed = true;
+			return;
+		}
+	if (scan_changed) {
+		if (*(volatile unsigned char *)&ROM[0xf000]) return;    // a command first; it draws the list too
+		render_list(to - fileda);
+		ROM[INFO + 3]++;
+	}
+	scan_on = scan_changed = false;
+}
+
 static void render_detail(int numfile) {
 	static const char hex[] = "0123456789ABCDEF";
 	char txt[100];
@@ -835,11 +890,13 @@ static void render_detail(int numfile) {
 			// title text after the header, if that is what is there
 			int n = 0;
 			while (n < (int)sizeof(hdr) - 0x24 && hdr[0x24 + n] >= 32 && hdr[0x24 + n] < 127) n++;
+			if (!e->sgm) sgm_scan(e);
 			strcpy(txt, "Start:  $");
 			{ char *p = txt + strlen(txt); unsigned a = hdr[10] | (hdr[11] << 8);
 			  for (int i = 12; i >= 0; i -= 4) *p++ = hex[(a >> i) & 15]; *p = 0; }
+			if (e->sgm >= 2) text_add(txt, e->sgm == 3 ? "   SGM: required" : "   SGM: sound only");
 			if (n >= 4) {
-				text_add(txt, "     Title: ");
+				text_add(txt, "   Title: ");
 				char *p = txt + strlen(txt);
 				memcpy(p, &hdr[0x24], n); p[n] = 0;
 			}
@@ -857,6 +914,7 @@ static void menu_done(void) {
 	int pages = (num_dir_entries + page_len - 1) / page_len;
 	if (n < 0) n = 0;
 	if (pages < 1) pages = 1;
+	scan_on = true; scan_changed = false;
 	b[2] = 2;
 	b[4] = menu_msg ? 1 : 0;
 	b[6] =  fileda / page_len;
@@ -1162,8 +1220,6 @@ static bool cart_unpark(void) {
 //                     Menu
 ////////////////////////////////////////////////////////////////////////////////////
 
-static uint8_t sgm_fitted;
-int cart_sgm(void) { return sgm_fitted; }
 #define MENU_CMD_HELLO  6           // menu -> cart: "I have just been started" (see cart_boot_menu)
 
 // The menu program (built from Source/CVBasic/menu.bas, see tools/mkmenu.py).
@@ -1295,7 +1351,7 @@ static void menu_task(void) {
 
 	// (core1 writes this behind the compiler's back)
 	cmd=*(volatile unsigned char *)&ROM[0xf000];
-	if (!cmd) return;
+	if (!cmd) { scan_step(); return; }
 	ROM[0xf000]=0;
 	switch (cmd) {
 	case MENU_CMD_HELLO:  // the menu was restarted (console reset button): same place
