@@ -716,7 +716,7 @@ static void render_list(int n) {
 	for (int i = 0; i < page_len; i++) {
 		unsigned char *ch = &ROM[LIST_CHARS + i * 80];
 		unsigned char *at = &ROM[LIST_ATTRS + i * 80];
-		const unsigned char *e = &ROM[INFO_ENT(i)];
+		unsigned char *e = &ROM[INFO_ENT(i)];
 		unsigned char colour = 0xE4;                    // grey on dark blue
 		memset(ch, ' ', 80);
 		if (i < n) {
@@ -726,9 +726,11 @@ static void render_list(int n) {
 			if (e[0] & 1) colour = 0xB4;                // directory: light yellow
 			if (e[0] & 2) colour = 0x54;                // cannot run: light blue
 			DIR_ENTRY *de = (DIR_ENTRY *)&files[0] + fileda + i;
+			e[0] &= 3; e[15] = 0;
 			if (!e[0] && de->sgm >= 2) {
-				memcpy(ch + 74, de->sgm == 3 ? "Yes" : "Snd", 3);
-				if (de->sgm == 3 && !sgm_fitted) colour = 0x54;     // needs a module that is not there
+				e[15] = de->sgm;                    // the menu draws the same when it redraws a row
+				memcpy(ch + 74, de->sgm == 3 ? "Yes" : "AY ", 3);
+				if (de->sgm == 3 && !sgm_fitted) { colour = 0x54; e[0] |= 4; }   // needs a module that is not there
 			}
 		} else if (n == 0 && i == 1)
 			memcpy(ch + 2, "(no ROMs here)", 14);
@@ -894,7 +896,7 @@ static void render_detail(int numfile) {
 			strcpy(txt, "Start:  $");
 			{ char *p = txt + strlen(txt); unsigned a = hdr[10] | (hdr[11] << 8);
 			  for (int i = 12; i >= 0; i -= 4) *p++ = hex[(a >> i) & 15]; *p = 0; }
-			if (e->sgm >= 2) text_add(txt, e->sgm == 3 ? "   SGM: required" : "   SGM: sound only");
+			if (e->sgm >= 2) text_add(txt, e->sgm == 3 ? "   SGM: required" : "   SGM: sound (AY) only");
 			if (n >= 4) {
 				text_add(txt, "   Title: ");
 				char *p = txt + strlen(txt);

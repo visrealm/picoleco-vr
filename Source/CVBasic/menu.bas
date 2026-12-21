@@ -345,7 +345,12 @@ draw_entry:	PROCEDURE
 	IF type_x THEN col = type_x : #src = #ent + ENT_TYPE : n = 8 : GOSUB line_mem
 	attr = ATTR_TEXT
 	IF flags AND 1 THEN attr = ATTR_DIR
-	IF flags AND 2 THEN attr = ATTR_DIM
+	IF flags AND 6 THEN attr = ATTR_DIM	' too big, or needs an SGM that is not there
+	IF cols = 80 THEN
+		c = PEEK(#ent + 15)		' what it wants of a Super Game Module
+		IF c = 3 THEN lin(74) = "Y" : lin(75) = "e" : lin(76) = "s"
+		IF c = 2 THEN lin(74) = "A" : lin(75) = "Y"
+	END IF
 	IF hl THEN attr = ATTR_SEL
 	inv = hl
 	GOSUB entry_bar
