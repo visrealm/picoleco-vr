@@ -8,6 +8,7 @@
   picoleco.py launch NAME             start a ROM stored on the cart
   picoleco.py ls [DIR] / rm NAME      list / delete files on the cart
   picoleco.py get NAME                print a small text file from the cart (PICOLECO.CFG)
+  picoleco.py format                  erase the cart's storage (asks first)
   picoleco.py info                    what the cart is doing
   picoleco.py bootsel | reboot        restart the Pico (bootsel = UF2 bootloader)
 
@@ -118,6 +119,8 @@ def main():
     p.add_argument("dir", nargs="?", default="")
     p = sub.add_parser("get", help="print a small text file from the cart (such as PICOLECO.CFG)")
     p.add_argument("name")
+    p = sub.add_parser("format", help="erase the cart's storage and make a new, empty filesystem")
+    p.add_argument("--yes", action="store_true", help="do not ask first")
     p = sub.add_parser("rm", help="delete a file on the cart")
     p.add_argument("name")
     sub.add_parser("info", help="show what the cart is doing")
@@ -155,6 +158,11 @@ def main():
     elif a.cmd == "get":
         lines = cart.command("get " + a.name)[0]
         sys.stdout.write(b"".join(bytes.fromhex(l[4:]) for l in lines if l.startswith("hex=")).decode("latin-1"))
+    elif a.cmd == "format":
+        if not a.yes and input("Erase EVERY file on the cart? Type yes to go on: ").strip().lower() != "yes":
+            sys.exit("nothing was changed")
+        cart.command("format yes", timeout=60)
+        print("formatted: the cart is empty")
     elif a.cmd == "rm":
         cart.command("rm " + a.name)
     elif a.cmd == "info":

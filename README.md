@@ -66,8 +66,11 @@ Firmware files are published on the repository's Releases page, not kept in the 
 releases, the `firmware-linux` artifact of the latest run under Actions is a current build, or build
 it yourself (see below).
 
-The cart formats its storage the first time it is connected to a PC, if it holds no filesystem. The storage of a cart that ran
-the original firmware may not be readable: keep a copy of your ROMs.
+A new cart formats its storage the first time it is connected to a PC. Storage that already holds
+data is never formatted unasked: if the cart cannot read it, `picoleco.py info` reports
+`storage=damaged` and the files are left alone until you run `picoleco.py format`. The storage format
+is the same as in every version of the original firmware, so files survive a change of firmware in
+either direction. Keep a copy of your ROMs all the same.
 
 ## Using the cart
 
@@ -127,6 +130,7 @@ ROM as soon as the cart is up. Lines that are not settings are ignored, so `#` c
     picoleco.py ls [DIR]              list files
     picoleco.py get NAME              print a small text file, such as PICOLECO.CFG
     picoleco.py rm NAME               delete a file
+    picoleco.py format                erase the storage and start empty (asks first)
     picoleco.py info                  state, console hardware, timings, memory
     picoleco.py reboot | bootsel      restart the Pico, or put it in UF2 mode
 

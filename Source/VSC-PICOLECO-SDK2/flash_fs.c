@@ -187,6 +187,17 @@ bool flash_fs_present()
     return memcmp(FLASH_MAP->header, MAGIC_8_BYTES, 8) == 0;
 }
 
+// Nothing has ever been stored: the whole sector map area is erased flash. Only then
+// is it safe to make a filesystem unasked. Anything else without the signature is
+// a damaged filesystem, which is left alone (see the USB "format" command).
+bool flash_fs_blank()
+{
+    const uint8_t *p = (const uint8_t *)FLASH_MAP;
+    for (uint32_t i = 0; i < 15 * FLASH_SECTOR_SIZE; i++)
+        if (p[i] != 0xFF) return false;
+    return true;
+}
+
 bool flash_fs_dirty()
 {
     if (!fs_attached) return false;

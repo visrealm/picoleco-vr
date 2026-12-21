@@ -33,6 +33,7 @@ bool flash_fs_verify_FAT_sector(uint16_t fat_sector, const void *buffer);
 void flash_fs_detach();     // sync, then serve reads from the flash copy of the map (RAM tables no longer needed)
 bool flash_fs_attached();   // RAM tables valid, writes allowed
 bool flash_fs_present();    // a flash FS exists
+bool flash_fs_blank();      // nothing there at all (new cart): safe to format unasked
 bool flash_fs_dirty();      // map changes not yet written to flash
 
 #endif

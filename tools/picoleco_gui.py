@@ -239,7 +239,7 @@ class App:
             "video": "-" if gone else video,
             "sgm": "-" if gone else ("fitted" if n("sgm") else "not fitted") if seen else "not reported yet",
             "cart": "-" if gone else "firmware %s, %d bytes RAM spare" % (i.get("version", "?"), n("ram_free")),
-            "storage": "-" if gone else "%.1f MB free of 15 MB" % (n("free_kb") / 1024) if n("free_kb") else "ready" if n("filesystem") else "not mounted",
+            "storage": "-" if gone else "DAMAGED, left as it is (picoleco.py format)" if i.get("storage") == "damaged" else "blank (new cart)" if i.get("storage") == "blank" else "%.1f MB free of 15 MB" % (n("free_kb") / 1024) if n("free_kb") else "ready" if n("filesystem") else "not mounted",
             "boot": "-" if gone else "menu up in %.0f ms, %d forced resets" % (n("boot_menu_us") / 1000, n("boot_forced_resets")),
         }
         for k, v in t.items():

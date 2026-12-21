@@ -28,6 +28,7 @@
 
 #include "coleco_cart.h"
 #include "fatfs_disk.h"
+#include "flash_fs.h"
 
 extern char __StackBottom[], __StackTop[];
 
@@ -136,8 +137,10 @@ int main(void)
 // Invoked when device is mounted
 void tud_mount_cb(void)
 {
-  // first time on a PC: make the filesystem (only possible while no game is loaded)
-  if (cart_svc_active() && !fatfs_is_mounted()) {
+  // first time on a PC: make the filesystem (only possible while no game is loaded).
+  // Only on a cart that has never held one: storage that has data but no valid
+  // signature is left as it is, for the user to decide ("format" over USB).
+  if (cart_svc_active() && !fatfs_is_mounted() && flash_fs_blank()) {
     create_fatfs_disk();
     msc_set_media(false);
     msc_set_media(true);

@@ -29,6 +29,7 @@
 
 #include "coleco_cart.h"
 #include "fatfs_disk.h"
+#include "flash_fs.h"
 
 #define SVC_BSS __attribute__((section(".svc_bss")))
 
@@ -167,6 +168,7 @@ static void cmd_info(void)
   kv("romsize", i.romsize);
   kv("drive", i.svc);
   kv("filesystem", fatfs_is_mounted());
+  out(fatfs_is_mounted() || flash_fs_present() ? "storage=ok\r\n" : flash_fs_blank() ? "storage=blank\r\n" : "storage=damaged\r\n");
   kv("last_park", i.parked);
   kv("last_boot", i.booted);
   kv("error", i.error);
@@ -217,6 +219,20 @@ static void cmd_ls(char *args)
   out("OK\r\n");
 unmount:
   f_mount(0, "", 1);
+}
+
+// format yes: a new, empty filesystem. Everything on the cart is lost.
+static void cmd_format(char *args)
+{
+  char *a = word(&args);
+  if (!a || strcmp(a, "yes")) { out("ERR this erases every file on the cart: send \"format yes\"\r\n"); return; }
+  if (!cart_svc_active()) { out("ERR a game is loaded - go back to the menu first (\"menu\")\r\n"); return; }
+  if (msc_busy()) { out("ERR the PC is still writing to the drive - try again\r\n"); return; }
+  create_fatfs_disk();
+  fatfs_disk_sync();
+  msc_media_bounce();
+  cart_fs_changed();
+  out("OK\r\n");
 }
 
 // get <path>: a small file back to the PC, as lines of hex
@@ -339,6 +355,7 @@ static void execute(char *l)
   else if (!strcmp(c, "launch")) { char *p = rest(&l); if (p) result(cart_launch(p)); else out("ERR usage: launch <path>\r\n"); }
   else if (!strcmp(c, "ls")) cmd_ls(l);
   else if (!strcmp(c, "get")) cmd_get(l);
+  else if (!strcmp(c, "format")) cmd_format(l);
   else if (!strcmp(c, "put")) { cmd_put(l); cart_fs_changed(); }
   else if (!strcmp(c, "rm")) { cmd_rm(l); cart_fs_changed(); }
   else out("ERR unknown command (info run reset menu launch ls put rm reboot bootsel)\r\n");
