@@ -655,8 +655,8 @@ box_glyphs:
 	DATA BYTE $0C,$1C,$20,$40,$FC,$08,$04,$00	' 10 its two branches
 	DATA BYTE $00,$00,$00,$30,$FC,$30,$C0,$C0	' 11 arrow head
 	DATA BYTE $00,$00,$00,$FC,$00,$00,$00,$00	' 12 thin line
-	DATA BYTE $00,$78,$84,$80,$80,$80,$FC,$00	' 13 folder, left half
-	DATA BYTE $00,$00,$F8,$08,$08,$08,$F8,$00	' 14 its right half
+	DATA BYTE $00,$78,$FC,$FC,$FC,$FC,$FC,$00	' 13 folder, left half
+	DATA BYTE $00,$00,$F0,$F0,$F0,$F0,$F0,$00	' 14 its right half
 
 	' the list area as drawn by the cartridge (see render_list in coleco_cart.c)
 	ASM cvb_LIST_CHARS: EQU $C000
