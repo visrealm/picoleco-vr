@@ -1,5 +1,5 @@
 	'
-	' PiCOLECO-256 menu
+	' PiCOLECO-VR menu
 	'
 	' Runs on the ColecoVision out of the cartridge's RAM. Based on the original
 	' PiCOLECO menu (splash.bas) by Andrea Ottaviani.
@@ -662,14 +662,14 @@ jingle:	PROCEDURE
 	SOUND 2,,0
 	END
 
-title_fork:	DATA BYTE "256K + USB fork by visrealm",0
+title_fork:	DATA BYTE "PiCOLECO-VR fork by visrealm",0
 title_pico:	DATA BYTE "PICO9918 detected",0
 title_f18a:	DATA BYTE "F18A detected",0
 title_pico_sgm:	DATA BYTE "PICO9918 + SGM detected",0
 title_f18a_sgm:	DATA BYTE "F18A + SGM detected",0
 title_sgm:	DATA BYTE "SGM detected",0
 stat_sgm:	DATA BYTE "SGM",0
-hdr_name:	DATA BYTE "PiCOLECO-256",0
+hdr_name:	DATA BYTE "PiCOLECO-VR",0
 hdr_fw:	DATA BYTE "Firmware ",0
 col_name:	DATA BYTE "Name",0
 col_size:	DATA BYTE "Size",0

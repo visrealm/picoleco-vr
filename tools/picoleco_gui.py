@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PiCOLECO control panel - a window onto the cart's USB commands.
+"""PiCOLECO-VR control panel - a window onto the cart's USB commands.
 
   python picoleco_gui.py [--port COMx]
 
@@ -67,7 +67,7 @@ class App:
         self.dir = ""                    # folder shown, "" = root
         self.state = None
         self.dev_file, self.dev_stamp = None, None
-        root.title("PiCOLECO")
+        root.title("PiCOLECO-VR")
         root.minsize(700, 660)
 
         top = ttk.Frame(root, padding=8)

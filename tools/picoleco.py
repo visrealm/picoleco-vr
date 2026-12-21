@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PiCOLECO USB tool - talk to the cart over its USB serial port.
+"""PiCOLECO-VR USB tool - talk to the cart over its USB serial port.
 
   picoleco.py run game.rom            upload a ROM into the cart's RAM and start it
   picoleco.py reset                   restart the running game (or the menu)
@@ -33,7 +33,7 @@ MAPPERS = {"auto": 0, "32k": 1, "mega128": 2, "55aa": 3, "mega64": 4, "mega256":
 def find_port():
     ports = [p.device for p in serial.tools.list_ports.comports() if p.vid == VID and p.pid == PID]
     if not ports:
-        sys.exit("PiCOLECO not found - is the USB cable connected? (or use --port)")
+        sys.exit("PiCOLECO-VR not found - is the USB cable connected? (or use --port)")
     if len(ports) > 1:
         sys.exit("more than one PiCOLECO found (%s) - use --port" % ", ".join(ports))
     return ports[0]
@@ -98,7 +98,7 @@ def report(ok_line):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="PiCOLECO USB tool", epilog=__doc__,
+    ap = argparse.ArgumentParser(description="PiCOLECO-VR USB tool", epilog=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", help="serial port (default: find the cart)")
     sub = ap.add_subparsers(dest="cmd", required=True)
