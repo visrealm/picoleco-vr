@@ -7,7 +7,14 @@ PiCOLECO-VR is a fork of [PiCOLECO](https://github.com/aotta/PiCOLECO) by Andrea
 made with his blessing. The hardware is his and is unchanged: the same PCB and the same Pico clone.
 This fork replaces the firmware and the menu. It is based on his firmware 1.0c.
 
-![PiCOLECO](Pictures/picocv1.jpg)
+| | |
+|---|---|
+| ![Title screen](Pictures/vr/title.png) | ![The menu in 80x48](Pictures/vr/menu-80x48.png) |
+| Title screen | The menu in 80x48 on a PICO9918, with the details panel |
+| ![The menu in 40x24](Pictures/vr/menu-40x24.png) | ![The cart](Pictures/picocv1.jpg) |
+| The menu in 40x24 on a TMS9918 | The cart (photo from the original project) |
+
+The screen pictures are from an emulator running the real menu program.
 
 ## What is different from PiCOLECO
 
@@ -43,10 +50,15 @@ button and the Pico clone.
 Raspberry Pi Pico. Fitting an original Pico may damage your hardware.
 
 About USB in a powered console: the original project warns against connecting the Pico to a PC while
-the cart is in a powered console, and relies on the diode to protect the console if you do. This fork
-is used that way all the time, on the original PCB with its diode. That is one person's experience on
-one console, not a guarantee. If you would rather not, everything else still works: load the cart on
-the PC first, as with the original firmware.
+the cart is in a powered console. This fork is built to be used exactly that way, on the original PCB
+with its diode, and has been without trouble. I see no risk in it, but see the disclaimer below.
+
+## Disclaimer
+
+This is a hobby project, provided as it is, with no warranty of any kind. You build and use it at your
+own risk. Neither the author of this fork nor the author of the original project accepts
+responsibility for damage to your console, your PC, your cart or anything else, however it is caused.
+See `LICENSE` for the terms.
 
 ## Installing the firmware
 
