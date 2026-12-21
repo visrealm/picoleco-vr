@@ -68,7 +68,7 @@ class App:
         self.state = None
         self.dev_file, self.dev_stamp = None, None
         root.title("PiCOLECO")
-        root.minsize(680, 600)
+        root.minsize(700, 660)
 
         top = ttk.Frame(root, padding=8)
         top.pack(fill="x")
@@ -90,13 +90,19 @@ class App:
         con.pack(fill="x", padx=8)
         for text, cmd in (("Reset", "reset"), ("Back to menu", "menu")):
             ttk.Button(con, text=text, command=lambda c=cmd: self.simple(c)).pack(side="left", padx=(0, 6))
-        self.opt40, self.opt24 = tk.BooleanVar(), tk.BooleanVar()
-        self.opts_seen = None
-        ttk.Label(con, text="Menu:").pack(side="left", padx=(12, 4))
-        ttk.Checkbutton(con, text="40 columns", variable=self.opt40, command=self.set_opts).pack(side="left")
-        ttk.Checkbutton(con, text="24 rows", variable=self.opt24, command=self.set_opts).pack(side="left", padx=6)
         ttk.Button(con, text="UF2 bootloader", command=self.bootsel).pack(side="right")
         ttk.Button(con, text="Reboot cart", command=lambda: self.simple("reboot")).pack(side="right", padx=6)
+
+        # menu settings: each box is one line of PICOLECO.CFG on the cart
+        self.OPTS = (("columns", "40", 1, "40 columns"), ("rows", "24", 2, "24 rows"), ("title", "off", 4, "No title screen"),
+                     ("sgm_scan", "off", 8, "No SGM scan"), ("extensions", "off", 16, "Hide extensions"))
+        self.optvar = {}
+        self.opts_seen = None
+        mset = ttk.LabelFrame(root, text="Menu settings (PICOLECO.CFG)", padding=8)
+        mset.pack(fill="x", padx=8, pady=(8, 0))
+        for key, _, _, label in self.OPTS:
+            self.optvar[key] = tk.BooleanVar()
+            ttk.Checkbutton(mset, text=label, variable=self.optvar[key], command=self.set_opts).pack(side="left", padx=(0, 10))
 
         dev = ttk.LabelFrame(root, text="Run from PC (into the cart's RAM, nothing stored)", padding=8)
         dev.pack(fill="x", padx=8, pady=8)
@@ -240,18 +246,27 @@ class App:
             self.hw[k]["text"] = v
         if not gone and n("menu_opts") != self.opts_seen and not self.busy:     # follow the cart's file
             self.opts_seen = n("menu_opts")
-            self.opt40.set(bool(self.opts_seen & 1))
-            self.opt24.set(bool(self.opts_seen & 2))
+            for key, _, bit, _ in self.OPTS:
+                self.optvar[key].set(bool(self.opts_seen & bit))
 
     def set_opts(self):
-        """Write PICOLECO.CFG and restart the menu so that it takes effect."""
-        text = "# PiCOLECO menu settings\r\n"
-        text += "columns=40\r\n" if self.opt40.get() else ""
-        text += "rows=24\r\n" if self.opt24.get() else ""
-        data = text.encode()
+        """Rewrite the ticked settings in PICOLECO.CFG, keeping every other line (key
+        mappings, comments), then restart the menu so that it takes effect."""
+        want = {k: self.optvar[k].get() for k, _, _, _ in self.OPTS}
+        value = {k: v for k, v, _, _ in self.OPTS}
         self.opts_seen = None
 
         def go():
+            try:
+                lines = cart_do(self.port, "get PICOLECO.CFG")[0]
+                old = b"".join(bytes.fromhex(l[4:]) for l in lines if l.startswith("hex=")).decode("latin-1")
+            except CartError as e:
+                if "no such file" not in str(e):
+                    raise
+                old = "# PiCOLECO menu settings\r\n"
+            keep = [l for l in old.splitlines() if l.partition("=")[0].strip().lower() not in want]
+            keep += ["%s=%s" % (k, value[k]) for k in want if want[k]]
+            data = ("\r\n".join(keep) + "\r\n").encode("latin-1")
             cart_do(self.port, "put %d PICOLECO.CFG" % len(data), data, timeout=30)
             return cart_do(self.port, "menu")[1]
         self.submit("menu settings", go, lambda ok: self.say("menu settings saved to PICOLECO.CFG; menu restarted"))

@@ -438,6 +438,13 @@ typedef struct {
 	char sgm;               // 0 not looked at yet, 1 no, 2 uses its sound chip, 3 needs its RAM
 } DIR_ENTRY;
 static uint8_t sgm_fitted;  // the menu found a Super Game Module in the console
+// settings from PICOLECO.CFG (see menu_config)
+#define OPT_COL40 1
+#define OPT_ROW24 2
+#define OPT_NOTITLE 4
+#define OPT_NOSCAN 8
+#define OPT_NOEXT 16
+static uint8_t menu_opts;
 int cart_sgm(void) { return sgm_fitted; }
 static uint8_t vdp_kind, vdp_ver;     // as the menu reports them: 1 TMS9918, 2 F18A, 3 PICO9918; its firmware version
 void cart_hw(int out[4]);
@@ -697,6 +704,13 @@ void filelist(DIR_ENTRY* en,int da, int a)
 			}
 		}
 		put_field(d + 7, type, 8);
+		if (!e->isDir && (menu_opts & OPT_NOEXT)) {     // the name without .rom / .col / .bin
+			char nm[64];
+			strcpy(nm, e->long_filename);
+			char *dot = strrchr(nm, '.');
+			if (dot && dot != nm) *dot = 0;
+			put_field(d + 16, nm, 48);
+		} else
 		put_field(d + 16, e->long_filename, 48);
 	}
 	if (mounted) f_mount(0, "", 1);
@@ -847,36 +861,57 @@ static void scan_step(void) {
 	scan_on = scan_changed = false;
 }
 
-// PICOLECO.CFG in the root of the cart: what the menu should not use even if the VDP can.
-//   columns=40     the 40 column menu on an F18A / PICO9918 too
-//   rows=24        80x24 on a PICO9918 that could do 80x48
-// One setting to a line; a line that starts with anything else is ignored.
-static uint8_t menu_opts;
+// PICOLECO.CFG in the root of the cart, one setting to a line:
+//   columns=40        the 40 column menu on an F18A / PICO9918 too
+//   rows=24           80x24 on a PICO9918 that could do 80x48
+//   title=off         no title screen
+//   sgm_scan=off      do not look through each page's ROMs for SGM use
+//   extensions=off    list names without .rom / .col / .bin
+//   key1=Games/x.rom  keypad 1 (also 0-9, * and #) starts that ROM, from the title or the menu
+// Anything else is ignored (so # starts a comment).
 static bool cfg_stale = true;
-static bool cfg_has(const char *text, const char *key) {
-	size_t n = strlen(key);
-	for (const char *p = text; *p; p++)
-		if ((p == text || p[-1] == '\n') && !strncmp(p, key, n) && (p[n] == 0 || p[n] == '\n' || p[n] == ' ')) return true;
-	return false;
+static uint16_t key_mask;
+SVC_BSS static char key_path[12][80];
+SVC_BSS static char cfg_buf[1536];
+static bool cfg_is(const char *v, const char *want) {
+	for (; *want; v++, want++) if ((*v | 0x20) != *want) return false;
+	return *v == 0;
 }
 static void menu_config(void) {
 	UINT br = 0;
 	cfg_stale = false;
 	menu_opts = 0;
+	key_mask = 0;
 	if (f_mount(&probe_fs, "", 1) != FR_OK) return;
 	if (f_open(&probe_fil, "PICOLECO.CFG", FA_READ) == FR_OK) {
-		f_read(&probe_fil, crc_buf, sizeof(crc_buf) - 1, &br);
+		f_read(&probe_fil, cfg_buf, sizeof(cfg_buf) - 1, &br);
 		f_close(&probe_fil);
-		crc_buf[br] = 0;
-		int o = 0;
-		for (UINT i = 0; i < br; i++) {          // lower case, no carriage returns, no spaces
-			unsigned char ch = crc_buf[i];
-			if (ch == '\r' || ch == ' ' || ch == '\t') continue;
-			crc_buf[o++] = (ch >= 'A' && ch <= 'Z') ? ch + 32 : ch;
+		cfg_buf[br] = 0;
+		for (char *line = cfg_buf, *next; line && *line; line = next) {
+			next = strchr(line, '\n');
+			if (next) *next++ = 0;
+			char *eq = strchr(line, '=');
+			if (!eq) continue;
+			// key: lower case, no blanks. value: blanks trimmed from both ends
+			char *k = line, *ke = eq, *v = eq + 1, *ve = v + strlen(v);
+			while (*k == ' ' || *k == '\t') k++;
+			while (ke > k && (ke[-1] == ' ' || ke[-1] == '\t')) ke--;
+			*ke = 0;
+			for (char *q = k; *q; q++) if (*q >= 'A' && *q <= 'Z') *q += 32;
+			while (*v == ' ' || *v == '\t') v++;
+			while (ve > v && (ve[-1] == ' ' || ve[-1] == '\t' || ve[-1] == '\r')) ve--;
+			*ve = 0;
+			if (!strcmp(k, "columns") && cfg_is(v, "40")) menu_opts |= OPT_COL40;
+			else if (!strcmp(k, "rows") && cfg_is(v, "24")) menu_opts |= OPT_ROW24;
+			else if (!strcmp(k, "title") && cfg_is(v, "off")) menu_opts |= OPT_NOTITLE;
+			else if (!strcmp(k, "sgm_scan") && cfg_is(v, "off")) menu_opts |= OPT_NOSCAN;
+			else if (!strcmp(k, "extensions") && cfg_is(v, "off")) menu_opts |= OPT_NOEXT;
+			else if (!strncmp(k, "key", 3) && k[3] && !k[4] && *v) {
+				int n = k[3] >= '0' && k[3] <= '9' ? k[3] - '0' : k[3] == '*' ? 10 : k[3] == '#' ? 11 : -1;
+				if (*v == '/') v++;
+				if (n >= 0 && strlen(v) < sizeof(key_path[0])) { strcpy(key_path[n], v); key_mask |= 1 << n; }
+			}
 		}
-		crc_buf[o] = 0;
-		if (cfg_has((char *)crc_buf, "columns=40")) menu_opts |= 1;
-		if (cfg_has((char *)crc_buf, "rows=24")) menu_opts |= 2;
 	}
 	f_mount(0, "", 1);
 }
@@ -953,9 +988,11 @@ static void menu_done(void) {
 	int pages = (num_dir_entries + page_len - 1) / page_len;
 	if (n < 0) n = 0;
 	if (pages < 1) pages = 1;
-	scan_on = true; scan_changed = false;
+	scan_on = false; scan_changed = false;      // (armed below, once the settings are known)
 	if (cfg_stale) menu_config();
 	ROM[INFO + 0xAA0] = menu_opts;
+	scan_on = !(menu_opts & OPT_NOSCAN);
+	for (int k = 0; k < 12; k++) ROM[INFO + 0xAA4 + k] = (key_mask >> k) & 1;     // keypad keys that start a ROM
 	b[2] = 2;
 	b[4] = menu_msg ? 1 : 0;
 	b[6] =  fileda / page_len;
@@ -994,6 +1031,7 @@ static void menu_done(void) {
 void colecoMenu(int tipo) { // 1=start,2=next page, 3=prev page, 4=dir up
   int maxfile=0;
   int ret=0;
+  if (cfg_stale) menu_config();   // the settings decide how names are listed
 
  switch (tipo) {
     case 1:
@@ -1408,6 +1446,11 @@ static void menu_task(void) {
 		colecoMenu(1);
 		break;
 	default:
+		if (cmd >= 0x60 && cmd < 0x6C) {            // a keypad key that PICOLECO.CFG gives a ROM
+			if (!(key_mask & (1 << (cmd - 0x60)))) { ROM[INFO + 3]++; return; }
+			cart_launch(key_path[cmd - 0x60]);      // (the console comes back to the menu if that fails)
+			return;
+		}
 		if (cmd >= 0x50 && cmd <= 0x52) { vdp_kind = cmd - 0x4F; ROM[INFO + 3]++; return; }   // which VDP
 		if (cmd >= 0x80) { vdp_ver = cmd & 0x7F; ROM[INFO + 3]++; return; }                   // PICO9918 firmware
 		if (cmd <= 0x20 || cmd > 0x20 + PAGE_MAX) return;

@@ -27,7 +27,8 @@
 	CONST #INFO_PATH = $E030	' current directory, 48 characters
 	CONST #INFO_MSG  = $E060	' message, 31 characters
 	CONST #INFO_SEL  = $E07F	' entry to start on
-	CONST #INFO_OPTS = $EAA0	' from PICOLECO.CFG: 1 = no 80 columns, 2 = no 48 rows
+	CONST #INFO_OPTS = $EAA0	' from PICOLECO.CFG: 1 = no 80 columns, 2 = no 48 rows, 4 = no title
+	CONST #INFO_KEYS = $EAA4	' 12 bytes: keypad key 0-9, *, # has a ROM to start
 	CONST #INFO_SUM  = $EA80	' "12 items, 14.9M free", 32 characters
 	CONST #ENTRIES   = $E080	' up to 40 entries of ENT_LEN bytes
 	CONST ENT_LEN    = 64		' flags, size text (6), type text (8), ..., name at +16 (48)
@@ -44,6 +45,7 @@
 	CONST CMD_HELLO  = 6
 	CONST CMD_DETAIL = 7		' describe the selection (48 rows only)
 	CONST CMD_SGM = 9		' a Super Game Module is fitted
+	CONST CMD_KEY = $60		' + keypad key: start the ROM PICOLECO.CFG gives it
 	CONST CMD_VDP = $50		' + VDP_TMS / VDP_F18A / VDP_PICO: which VDP this is
 	CONST CMD_VDPVER = $80		' + PICO9918 firmware version
 	CONST CMD_PAGELEN = $20	' + entries wanted per page
@@ -104,48 +106,55 @@
 	'
 	' Title screen
 	'
-	MODE 1
-	SCREEN DISABLE
-	DEFINE VRAM PLETTER $0000,$1800,image_bitmap
-	DEFINE VRAM PLETTER $2000,$1800,image_color
-	#font = PEEK($006C) + PEEK($006D) * 256 - 128 - 256	' BIOS font, so that #font + c * 8 is character c
-
-	' (rows 21-23 are free below the original credit line)
-	ty = 21 : tcol = $E1 : #src = VARPTR title_fork(0) : GOSUB title_center
-	ty = 23 : tcol = $71
-	IF vdp_type = VDP_PICO THEN
-		IF sgm THEN #src = VARPTR title_pico_sgm(0) ELSE #src = VARPTR title_pico(0)
-		GOSUB title_center
-	ELSEIF vdp_type = VDP_F18A THEN
-		IF sgm THEN #src = VARPTR title_f18a_sgm(0) ELSE #src = VARPTR title_f18a(0)
-		GOSUB title_center
-	ELSEIF sgm THEN
-		#src = VARPTR title_sgm(0) : GOSUB title_center
-	END IF
-	SCREEN ENABLE
-
-	GOSUB jingle
-
-	' wait for the firmware (it may still be mounting the filesystem)
+	' wait for the firmware (it may still be mounting the filesystem); its
+	' answer carries the settings from PICOLECO.CFG
+	VDP(1) = $A0		' (blank, but with the frame interrupt WAIT needs: the reset above turned it off)
 	FOR #t = 0 TO 600
 		IF PEEK(#INFO) = "P" AND PEEK(#INFO + 1) = "C" THEN EXIT FOR
 		WAIT
 	NEXT #t
 	have_fw = (PEEK(#INFO) = "P" AND PEEK(#INFO + 1) = "C")
-	IF have_fw THEN
-		' "version  build date", centred
-		lv = 0 : WHILE PEEK(#INFO_VER + lv) <> 0 AND lv < 16 : lv = lv + 1 : WEND
-		lb = 0 : WHILE PEEK(#INFO_BLD + lb) <> 0 AND lb < 16 : lb = lb + 1 : WEND
-		ty = 22 : tcol = $F1 : tx = (30 - lv - lb) / 2
-		#src = #INFO_VER : tn = lv : GOSUB title_mem
-		tx = tx + 2 : #src = #INFO_BLD : tn = lb : GOSUB title_mem
-	END IF
+	opts = 0 : hot = 0
+	IF have_fw THEN opts = PEEK(#INFO_OPTS)
 
-	' a moment to read it; any button skips
-	FOR #t = 0 TO 150
-		WAIT
-		IF cont1.button OR cont1.button2 THEN EXIT FOR
-	NEXT #t
+	IF (opts AND 4) = 0 THEN	' title=off skips all of this
+		MODE 1
+		SCREEN DISABLE
+		DEFINE VRAM PLETTER $0000,$1800,image_bitmap
+		DEFINE VRAM PLETTER $2000,$1800,image_color
+		#font = PEEK($006C) + PEEK($006D) * 256 - 128 - 256	' BIOS font, so that #font + c * 8 is character c
+
+		' (rows 21-23 are free below the original credit line)
+		ty = 21 : tcol = $E1 : #src = VARPTR title_fork(0) : GOSUB title_center
+		ty = 23 : tcol = $71
+		IF vdp_type = VDP_PICO THEN
+			IF sgm THEN #src = VARPTR title_pico_sgm(0) ELSE #src = VARPTR title_pico(0)
+			GOSUB title_center
+		ELSEIF vdp_type = VDP_F18A THEN
+			IF sgm THEN #src = VARPTR title_f18a_sgm(0) ELSE #src = VARPTR title_f18a(0)
+			GOSUB title_center
+		ELSEIF sgm THEN
+			#src = VARPTR title_sgm(0) : GOSUB title_center
+		END IF
+		IF have_fw THEN
+			' "version  build date", centred
+			lv = 0 : WHILE PEEK(#INFO_VER + lv) <> 0 AND lv < 16 : lv = lv + 1 : WEND
+			lb = 0 : WHILE PEEK(#INFO_BLD + lb) <> 0 AND lb < 16 : lb = lb + 1 : WEND
+			ty = 22 : tcol = $F1 : tx = (30 - lv - lb) / 2
+			#src = #INFO_VER : tn = lv : GOSUB title_mem
+			tx = tx + 2 : #src = #INFO_BLD : tn = lb : GOSUB title_mem
+		END IF
+
+		SCREEN ENABLE
+		GOSUB jingle
+		' a moment to read it; any button skips, a keypad key with a ROM starts it
+		FOR #t = 0 TO 150
+			WAIT
+			IF cont1.button OR cont1.button2 THEN EXIT FOR
+			GOSUB check_hot
+			IF hot THEN EXIT FOR
+		NEXT #t
+	END IF
 
 	'
 	' File list
@@ -153,8 +162,12 @@
 	IF sgm THEN cmd = CMD_SGM : GOSUB do_cmd
 	cmd = CMD_VDP + vdp_type : GOSUB do_cmd	' for the PC to show
 	IF pico_ver THEN cmd = CMD_VDPVER + (pico_ver AND $7F) : GOSUB do_cmd
-	' PICOLECO.CFG on the cart can ask for less than the VDP can do
-	c = PEEK(#INFO_OPTS)
+	' a keypad key that PICOLECO.CFG gives a ROM: start it (held down at
+	' power on works too)
+	IF hot = 0 THEN GOSUB check_hot
+	IF hot THEN cmd = CMD_KEY + hot - 1 : GOSUB do_cmd : hot = 0
+	' PICOLECO.CFG can also ask for less than the VDP can do
+	c = opts
 	IF c AND 2 THEN rows48 = 0
 	IF c AND 1 THEN vdp_type = VDP_TMS : rows48 = 0	' from here on: lay it out as for a TMS9918
 	GOSUB text_init
@@ -175,6 +188,9 @@ main_loop:
 		cmd = CMD_PREV : GOSUB do_cmd : sel = 0 : GOSUB draw_page
 	ELSEIF key = 4 THEN	' right
 		cmd = CMD_NEXT : GOSUB do_cmd : sel = 0 : GOSUB draw_page
+	ELSEIF key = 8 THEN	' a keypad key with a ROM of its own
+		cmd = CMD_KEY + hot - 1 : GOSUB do_cmd : hot = 0
+		GOSUB draw_page
 	ELSEIF key = 7 THEN	' the PC changed the files: show the new list
 		IF sel >= PEEK(#INFO_N) THEN sel = 0
 		GOSUB draw_page
@@ -222,6 +238,16 @@ do_cmd:	PROCEDURE
 	' Controller: returns key = 1 up, 2 down, 3 left, 4 right, 5 button 1,
 	' 6 button 2, 7 the list changed by itself. Up and down repeat while held.
 	' ------------------------------------------------------------------
+	' hot = 1 + the keypad key held down (0-9, 10 = *, 11 = #) if
+	' PICOLECO.CFG gives that key a ROM, otherwise 0
+check_hot:	PROCEDURE
+	hot = 0
+	kp = cont1.key
+	IF kp < 12 THEN
+		IF PEEK(#INFO_KEYS + kp) THEN hot = kp + 1
+	END IF
+	END
+
 wait_key:	PROCEDURE
 	key = 0
 	WHILE key = 0
@@ -250,6 +276,10 @@ wait_key:	PROCEDURE
 		IF PEEK(#INFO_USB) <> usb_shown THEN GOSUB draw_usb
 		' the firmware lists the directory again when the PC changes it
 		IF key = 0 AND PEEK(#INFO_SEQ) <> seen_seq THEN key = 7
+		IF key = 0 THEN
+			GOSUB check_hot
+			IF hot THEN key = 8
+		END IF
 	WEND
 	IF key < 7 THEN SOUND 0,120,6 : WAIT : SOUND 0,,0
 	END

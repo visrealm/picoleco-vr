@@ -219,6 +219,30 @@ unmount:
   f_mount(0, "", 1);
 }
 
+// get <path>: a small file back to the PC, as lines of hex
+static void cmd_get(char *args)
+{
+  static const char hex[] = "0123456789abcdef";
+  char *p = rest(&args), line[66];
+  UINT br;
+  if (!p) { out("ERR usage: get <path>\r\n"); return; }
+  if (!need_svc()) return;
+  if (f_mount(&up_fs, "", 1) != FR_OK) { out("ERR mount\r\n"); return; }
+  if (f_open(&up_fil, p, FA_READ) != FR_OK) out("ERR no such file\r\n");
+  else if (f_size(&up_fil) > 4096) { f_close(&up_fil); out("ERR too big (4K max)\r\n"); }
+  else {
+    unsigned char b[32];
+    while (f_read(&up_fil, b, sizeof(b), &br) == FR_OK && br) {
+      for (UINT i = 0; i < br; i++) { line[i * 2] = hex[b[i] >> 4]; line[i * 2 + 1] = hex[b[i] & 15]; }
+      line[br * 2] = 0;
+      out("hex="); out(line); out("\r\n");
+    }
+    f_close(&up_fil);
+    out("OK\r\n");
+  }
+  f_mount(0, "", 1);
+}
+
 static void cmd_put(char *args)
 {
   char *a = word(&args), *p = rest(&args);
@@ -314,6 +338,7 @@ static void execute(char *l)
   else if (!strcmp(c, "menu")) result(cart_goto_menu());
   else if (!strcmp(c, "launch")) { char *p = rest(&l); if (p) result(cart_launch(p)); else out("ERR usage: launch <path>\r\n"); }
   else if (!strcmp(c, "ls")) cmd_ls(l);
+  else if (!strcmp(c, "get")) cmd_get(l);
   else if (!strcmp(c, "put")) { cmd_put(l); cart_fs_changed(); }
   else if (!strcmp(c, "rm")) { cmd_rm(l); cart_fs_changed(); }
   else out("ERR unknown command (info run reset menu launch ls put rm reboot bootsel)\r\n");
