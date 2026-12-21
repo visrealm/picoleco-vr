@@ -31,15 +31,6 @@ The screen pictures are from an emulator running the real menu program.
   ROM is checked for whether it needs the SGM.
 * **Settings** in a text file on the cart, including keypad keys that start a ROM directly.
 
-## Status
-
-Version 1.0c-vr. Developed and tested on one ColecoVision fitted with a
-[PICO9918](https://github.com/visrealm/pico9918) and a Super Game Module. On that console everything
-below is in daily use.
-
-Not yet tried on real hardware: the 80x24 menu on an F18A and the 40x24 menu on a TMS9918. Both have
-only been run in an emulator. Reports are welcome.
-
 ## Hardware
 
 Build the cart as described in the [original project](https://github.com/aotta/PiCOLECO): the KiCad
