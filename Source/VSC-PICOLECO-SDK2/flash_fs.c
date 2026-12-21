@@ -219,7 +219,7 @@ bool flash_fs_dirty()
 void flash_fs_create()
 {
     memset(&fs_map, 0, sizeof(fs_map));
-    strcpy(fs_map.header, MAGIC_8_BYTES);
+    memcpy(fs_map.header, MAGIC_8_BYTES, 8);
     for (int i=0; i<15; i++)
         fs_map_needs_written[i] = true;
     write_fs_map();
