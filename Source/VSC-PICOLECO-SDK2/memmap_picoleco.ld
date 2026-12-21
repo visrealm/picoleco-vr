@@ -56,10 +56,10 @@ SECTIONS
         /* PiCOLECO: the USB stack and mutex code the SDK normally copies to RAM
          * for speed run from flash instead; RAM is too precious here. (Flash
          * is only ever busy with interrupts off, and never on core 1.) */
-        *dcd_rp2040.c.obj(.time_critical*)
-        *rp2040_usb.c.obj(.time_critical*)
-        *usbd.c.obj(.time_critical*)
-        *mutex.c.obj(.time_critical*)
+        *dcd_rp2040.c.o*(.time_critical*)
+        *rp2040_usb.c.o*(.time_critical*)
+        *usbd.c.o*(.time_critical*)
+        *mutex.c.o*(.time_critical*)
         /* TODO revisit this now memset/memcpy/float in ROM */
         /* bit of a hack right now to exclude all floating point and time critical (e.g. memset, memcpy) code from
          * FLASH ... we will include any thing excluded here in .data below by default */
@@ -152,7 +152,7 @@ SECTIONS
     .svc_code ORIGIN(ROMBUF) + LENGTH(ROMBUF) - __svc_size :
     {
         __svc_code_start__ = .;
-        *flash.c.obj(.time_critical*)
+        *flash.c.o*(.time_critical*)
         *(.svc_code*)
         . = ALIGN(4);
         __svc_code_end__ = .;
@@ -207,7 +207,7 @@ SECTIONS
         *(.svc_bss*)
         /* flash programming only happens while the service zone is alive, and
          * svc_enter() zeroes the zone, so boot2_copyout gets re-made each time */
-        *flash.c.obj(.bss*)
+        *flash.c.o*(.bss*)
         . = ALIGN(4);
         __svc_end__ = .;
     } > ROMBUF
