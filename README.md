@@ -63,9 +63,9 @@ See `LICENSE` for the terms.
 
 ## Installing the firmware
 
-Hold the button on the Pico while connecting it to the PC, and copy the `.uf2` file onto the drive
-that appears. If the cart already runs PiCOLECO-VR, `picoleco.py bootsel` puts it in that mode without
-the button.
+Get the `.uf2` file from the [latest release](https://github.com/visrealm/picoleco-vr/releases/latest). Hold
+the button on the Pico while connecting it to the PC, and copy the `.uf2` file onto the drive that
+appears. If the cart already runs PiCOLECO-VR, `picoleco.py bootsel` puts it in that mode without the button.
 
 Firmware files are published on the repository's Releases page, not kept in the repository. Between
 releases, the `firmware-linux` artifact of the latest run under Actions is a current build, or build
