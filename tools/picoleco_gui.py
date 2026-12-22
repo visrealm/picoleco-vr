@@ -130,7 +130,7 @@ class App:
 
         # menu settings: each box is one line of PICOLECO.CFG on the cart
         self.OPTS = (("columns", "40", 1, "40 columns"), ("rows", "24", 2, "24 rows"), ("title", "off", 4, "No title screen"),
-                     ("sgm_scan", "off", 8, "No SGM scan"), ("extensions", "off", 16, "Hide extensions"), ("big_roms", "on", 32, "ROMs over 256K"))
+                     ("sgm_scan", "off", 8, "No SGM scan"), ("extensions", "off", 16, "Hide extensions"), ("big_roms", "off", 32, "No ROMs over 256K"))
         self.optvar = {}
         self.opts_seen = None
         mset = ttk.LabelFrame(root, text="Menu settings (PICOLECO.CFG)", padding=8)

@@ -486,7 +486,7 @@ static uint8_t sgm_fitted;  // the menu found a Super Game Module in the console
 #define OPT_NOTITLE 4
 #define OPT_NOSCAN 8
 #define OPT_NOEXT 16
-#define OPT_BIG 32        // ROMs over 256k, served from flash
+#define OPT_NOBIG 32      // no ROMs over 256k (those are served from flash)
 static uint8_t menu_opts;
 int cart_sgm(void) { return sgm_fitted; }
 static uint8_t vdp_kind, vdp_ver;     // as the menu reports them: 1 TMS9928A, 2 F18A, 3 PICO9918; its firmware version
@@ -693,9 +693,9 @@ static uint32_t free_kb;            // free space on the cart, from the last lis
 SVC_BSS static FATFS probe_fs;
 SVC_BSS static FIL probe_fil;
 
-// A ROM over 256k that can be run from flash: big_roms=on, and a 512k or 1M MegaCart
+// A ROM over 256k that can be run from flash: a 512k or 1M MegaCart (unless big_roms=off)
 static bool big_ok(uint32_t size) {
-	return (menu_opts & OPT_BIG) && (size == 512 * 1024 || size == BIG_MAX);
+	return !(menu_opts & OPT_NOBIG) && (size == 512 * 1024 || size == BIG_MAX);
 }
 static void put_field(unsigned char *d, const char *s, int n) {
 	int i = 0;
@@ -729,10 +729,10 @@ void filelist(DIR_ENTRY* en,int da, int a)
 		const char *type = "";
 		if (e->isDir) {
 			d[0] = 1;
-			put_right(d + 1, strcmp(e->filename, "..") ? "<DIR>" : "<UP>", 6);
+			put_right(d + 1, strcmp(e->filename, "..") ? "<DIR> " : "<UP> ", 6);
 		} else {
 			utoa_dec(txt, (e->size + 1023) / 1024);
-			strcat(txt, "K");
+			strcat(txt, e->size > ROM_SIZE && big_ok(e->size) ? "K*" : "K ");   // *: runs partly from flash
 			put_right(d + 1, txt, 6);
 			if (e->size > ROM_SIZE) {
 				if (big_ok(e->size)) type = "MegaCart"; else { d[0] = 2; type = "TOO BIG"; }
@@ -915,7 +915,7 @@ static void scan_step(void) {
 //   title=off         no title screen
 //   sgm_scan=off      do not look through each page's ROMs for SGM use
 //   extensions=off    list names without .rom / .col / .bin
-//   big_roms=on       MegaCarts of 512k and 1M too (served from flash: no USB while one runs)
+//   big_roms=off      no MegaCarts of 512k and 1M (they are served from flash)
 //   key1=Games/x.rom  keypad 1 (also 0-9, * and #) starts that ROM, from the title or the menu
 // Anything else is ignored (so # starts a comment).
 static bool cfg_stale = true;
@@ -955,7 +955,7 @@ static void menu_config(void) {
 			else if (!strcmp(k, "title") && cfg_is(v, "off")) menu_opts |= OPT_NOTITLE;
 			else if (!strcmp(k, "sgm_scan") && cfg_is(v, "off")) menu_opts |= OPT_NOSCAN;
 			else if (!strcmp(k, "extensions") && cfg_is(v, "off")) menu_opts |= OPT_NOEXT;
-			else if (!strcmp(k, "big_roms") && cfg_is(v, "on")) menu_opts |= OPT_BIG;
+			else if (!strcmp(k, "big_roms") && cfg_is(v, "off")) menu_opts |= OPT_NOBIG;
 			else if (!strncmp(k, "key", 3) && k[3] && !k[4] && *v) {
 				int n = k[3] >= '0' && k[3] <= '9' ? k[3] - '0' : k[3] == '*' ? 10 : k[3] == '#' ? 11 : -1;
 				if (*v == '/') v++;
@@ -1171,7 +1171,7 @@ int LoadGame(){
 		return 0;
 	}
 	if (entry->size > ROM_SIZE && !big_ok(entry->size)) {
-		menu_msg = (menu_opts & OPT_BIG) ? "NOT A 512K OR 1M MEGACART" : "TOO BIG (256K MAX)";
+		menu_msg = (menu_opts & OPT_NOBIG) ? "TOO BIG (256K MAX)" : "NOT A 512K OR 1M MEGACART";
 		return 0;
 	}
 	// open by the 8.3 name: it always fits

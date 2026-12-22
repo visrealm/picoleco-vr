@@ -23,8 +23,8 @@ The menu pictures are from an emulator running the real menu program; the title 
 
 ## What is different from PiCOLECO
 
-* **ROMs up to 256K**: plain ROMs up to 32K, MegaCart ROMs of 64K, 128K and 256K, and 16K-banked ROMs
-  that start with a cartridge header.
+* **ROMs up to 1M**: plain ROMs up to 32K, MegaCart ROMs of 64K, 128K and 256K, and 16K-banked ROMs
+  that start with a cartridge header, from the Pico's memory; 512K and 1M MegaCarts from flash.
 * **USB while in the console.** The cart is a 15 MB drive and a serial port on the PC at the same time,
   with the ColecoVision powered and running. No more pulling the cart to change its ROMs.
 * **Control from the PC**: upload a ROM into RAM and run it, start a stored ROM, reset the console,
@@ -90,8 +90,8 @@ In the menu:
 `..` at the top of a folder goes back up. With 80 columns the list shows the size, the type and what
 the ROM wants of a Super Game Module: `Yes` if it needs the module's RAM, `AY` if it only uses its
 sound chip. That column fills in a moment after the page appears, because the cart reads through each
-ROM to find out. Entries are dimmed when they cannot run: bigger than 256K, or needing an SGM that the
-console does not have. With 48 rows a panel below the list describes the selected file: exact size,
+ROM to find out. Entries are dimmed when they cannot run: too big for the cart, or needing an SGM that the
+console does not have. A `*` after the size marks a ROM that runs from flash (see below). With 48 rows a panel below the list describes the selected file: exact size,
 type and bank count, CRC32, start address and the title from its header.
 
 The title bar shows a USB symbol while a PC is connected. The button on the cart restarts it and
@@ -113,7 +113,7 @@ the next time the menu starts.
     title=off           no title screen
     sgm_scan=off        do not check each page's ROMs for SGM use
     extensions=off      list names without .rom, .col, .bin
-    big_roms=on         also run 512K and 1M MegaCart ROMs (see below)
+    big_roms=off        do not run 512K and 1M MegaCart ROMs (see below)
     key1=Games/x.rom    keypad 1 starts that ROM; key0 to key9, key* and key# are available
 
 A key with a ROM works from the title screen and from the menu. Held down at power on, it starts the
@@ -123,7 +123,7 @@ ROM as soon as the cart is up. Lines that are not settings are ignored, so `#` c
 
 The method is from [mvancopp1's fork](https://github.com/mvancopp1/PiCOLECO) of PiCOLECO.
 
-Off unless `big_roms=on` is set. A 512K or 1M MegaCart ROM does not fit in the Pico's memory, so it is
+On unless `big_roms=off` is set. A 512K or 1M MegaCart ROM does not fit in the Pico's memory, so it is
 read from the flash chip while it runs. For that the cart runs the flash chip at 120 MHz, faster than
 this firmware otherwise does, which has only been checked on one cart. Such a ROM takes a second
 or two longer to start with a PC connected, while the cart waits until it can leave the flash chip
