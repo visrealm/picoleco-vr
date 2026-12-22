@@ -1043,13 +1043,17 @@ static void render_detail(int numfile) {
 			f_close(&probe_fil);
 			strcpy(txt, "Size:   "); text_num(txt, e->size); text_add(txt, " bytes     Type: ");
 			text_add(txt, big_ok(e->size) ? "MegaCart, runs from flash" :
-			              e->size > ROM_SIZE ? "too big for this cart (256K max)" :
+			              e->size > ROM_SIZE ? "too big (256K max)" :
 			              m == 1 ? "ROM" : m == 3 ? "banked, 16K pages" :
 			              m == 4 ? "MegaCart, 4 banks" : m == 2 ? "MegaCart, 8 banks" : "MegaCart, 16 banks");
 			if (ok) {
 				char *p = txt + strlen(txt);
 				crc = ~crc;
-				strcpy(p, "     CRC32: "); p += 12;
+				int gap = 76 - 15 - (int)strlen(txt);  // the panel is 76 wide: closer up for a long line
+				if (gap > 5) gap = 5;
+				if (gap < 1) gap = 1;
+				memset(p, ' ', gap); p += gap;
+				strcpy(p, "CRC32: "); p += 7;
 				for (int i = 28; i >= 0; i -= 4) *p++ = hex[(crc >> i) & 15];
 				*p = 0;
 			}

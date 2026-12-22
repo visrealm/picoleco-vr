@@ -75,7 +75,7 @@ either direction. Keep a copy of your ROMs all the same.
 
 ## Using the cart
 
-Connect the cart to the PC and copy ROMs onto the `PICOLECO` drive, in folders if you like. Files
+Connect the cart to the PC and copy ROMs onto the `PICOLECO-VR` drive, in folders if you like. Files
 ending in `.rom`, `.col`, `.bin` or `.cv` are listed. A folder shows up to 99 entries.
 
 In the menu:
