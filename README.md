@@ -15,8 +15,12 @@ none of them is required.
 |---|---|
 | ![Title screen](Pictures/vr/title.png) | ![The menu in 80x48](Pictures/vr/menu-80x48.png) |
 | Title screen | The menu in 80x48 on a PICO9918, with the details panel |
-| ![The menu in 40x24](Pictures/vr/menu-40x24.png) | ![The cart](Pictures/picocv1.jpg) |
-| The menu in 40x24 on a TMS9928A | The cart (photo from the original project) |
+| ![The menu in 40x24](Pictures/vr/menu-40x24.png) | ![The PC control panel](Pictures/vr/gui.png) |
+| The menu in 40x24 on a TMS9928A | `tools/picoleco_gui.py`, the PC control panel |
+
+![The cart](Pictures/picocv1.jpg)
+
+The cart (photo from the original project)
 
 The menu pictures are from an emulator running the real menu program; the title is the image
 `tools/mktitle.py` makes for it (the menu adds the firmware version and the video chip below).
