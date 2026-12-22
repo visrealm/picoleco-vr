@@ -28,6 +28,8 @@ def main():
             text = f.read()
         # CVBasic's own font, not the BIOS one
         text = text.replace("INCLUDE_FONT_DATA: equ 0", "INCLUDE_FONT_DATA: equ 1", 1)
+        # ">" sits in the font's rightmost columns, which 6-pixel text modes cut off: line it up with "<"
+        text = text.replace("db $08,$04,$02,$01,$02,$04,$08,$00", "db $80,$40,$20,$10,$20,$40,$80,$00", 1)
         text = text.replace("    if SG1000+SMS+SVI+SORD+MEMOTECH+EINSTEIN+PV2000+NABU\n", "    if 1\n", 1)    # the table itself
         with open(asm, "w") as f:
             f.write(text)
