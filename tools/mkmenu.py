@@ -19,7 +19,7 @@ def main():
     tc = os.path.abspath(sys.argv[1])
     exe = ".exe" if os.name == "nt" else ""
     with tempfile.TemporaryDirectory() as tmp:
-        for f in ("menu.bas", "cv_logo.bas"):
+        for f in ("menu.bas", "title.bas"):
             shutil.copy(os.path.join(src, f), tmp)
         subprocess.check_call([os.path.join(tc, "cvbasic" + exe), "menu.bas", "menu.asm",
                                tc.replace(os.sep, "/") + "/"], cwd=tmp)

@@ -4,7 +4,7 @@
 	' Runs on the ColecoVision out of the cartridge's RAM. Based on the original
 	' PiCOLECO menu (splash.bas) by Andrea Ottaviani.
 	'
-	' - Title screen: the original PiCOLECO title, plus fork / version / VDP lines
+	' - Title screen: title.bas (tools/mktitle.py), plus version / VDP lines
 	' - File list: 80x48 on a PICO9918 (firmware 1.1+), 80x24 on an F18A,
 	'   40x24 on a TMS9928A
 	'
@@ -120,13 +120,8 @@
 	IF (opts AND 4) = 0 THEN	' title=off skips all of this
 		MODE 1
 		SCREEN DISABLE
-		DEFINE VRAM PLETTER $0000,$1800,image_bitmap
-		DEFINE VRAM PLETTER $2000,$1800,image_color
-		#font = PEEK($006C) + PEEK($006D) * 256 - 128 - 256	' BIOS font, so that #font + c * 8 is character c
-
-		' (rows 21-23 are free below the original credit line)
-		ty = 21 : tcol = $E1 : #src = VARPTR title_fork(0) : GOSUB title_center
-		ty = 23 : tcol = $71
+		GOSUB title_draw	' (rows 20-23 are left for these lines)
+		ty = 22 : tcol = $E1
 		IF vdp_type = VDP_PICO THEN
 			IF sgm THEN #src = VARPTR title_pico_sgm(0) ELSE #src = VARPTR title_pico(0)
 			GOSUB title_center
@@ -140,7 +135,7 @@
 			' "version  build date", centred
 			lv = 0 : WHILE PEEK(#INFO_VER + lv) <> 0 AND lv < 16 : lv = lv + 1 : WEND
 			lb = 0 : WHILE PEEK(#INFO_BLD + lb) <> 0 AND lb < 16 : lb = lb + 1 : WEND
-			ty = 22 : tcol = $F1 : tx = (30 - lv - lb) / 2
+			ty = 20 : tcol = $E1 : tx = (30 - lv - lb) / 2
 			#src = #INFO_VER : tn = lv : GOSUB title_mem
 			tx = tx + 2 : #src = #INFO_BLD : tn = lb : GOSUB title_mem
 		END IF
@@ -665,7 +660,7 @@ title_mem:	PROCEDURE
 		c = PEEK(#src + i)
 		IF c < 32 OR c > 126 THEN c = 32
 		#va = (ty * 32 + tx) * 8
-		#g = #font + c * 8
+		#g = VARPTR title_font((c - 32) * 8)
 		FOR j = 0 TO 7
 			VPOKE #va + j, PEEK(#g + j)
 			VPOKE #va + j + $2000, tcol
@@ -687,7 +682,6 @@ jingle:	PROCEDURE
 	SOUND 2,,0
 	END
 
-title_fork:	DATA BYTE "PiCOLECO-VR fork by visrealm",0
 title_pico:	DATA BYTE "PICO9918 detected",0
 title_f18a:	DATA BYTE "F18A detected",0
 title_pico_sgm:	DATA BYTE "PICO9918 + SGM detected",0
@@ -730,4 +724,4 @@ box_glyphs:
 	ASM cvb_LIST_ATTRS: EQU $D000
 	ASM cvb_DETAIL_CHARS: EQU $DD00
 
-	include "cv_logo.bas"
+	include "title.bas"

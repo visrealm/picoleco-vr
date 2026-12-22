@@ -18,7 +18,8 @@ none of them is required.
 | ![The menu in 40x24](Pictures/vr/menu-40x24.png) | ![The cart](Pictures/picocv1.jpg) |
 | The menu in 40x24 on a TMS9928A | The cart (photo from the original project) |
 
-The screen pictures are from an emulator running the real menu program.
+The menu pictures are from an emulator running the real menu program; the title is the image
+`tools/mktitle.py` makes for it (the menu adds the firmware version and the video chip below).
 
 ## What is different from PiCOLECO
 
@@ -178,6 +179,11 @@ the [visrealm fork of CVBasic](https://github.com/visrealm/CVBasic) and
 
     python tools/mkmenu.py <folder with cvbasic, gasm80 and cvbasic_prologue.asm / _epilogue.asm>
 
+The title screen is `Source/CVBasic/title.bas`, drawn by `tools/mktitle.py` (it needs Pillow,
+`pip install pillow`, and takes its font from the CVBasic prologue):
+
+    python tools/mktitle.py PiCOLECO "ColecoVision multicart" <CVBasic library folder>/cvbasic_prologue.asm Source/CVBasic/title.bas [preview.png]
+
 `Source/VSC-PICOLECO-SDK2/test/run_fs_test.sh` runs the flash filesystem layer on the PC against
 simulated flash. CI builds the firmware on Linux, Windows and macOS for every push, runs that test and
 compiles the menu from source.
@@ -191,7 +197,7 @@ described under MENU PROTOCOL in `coleco_cart.c`.
 ## Credits
 
 * **Andrea Ottaviani (aotta)** for [PiCOLECO](https://github.com/aotta/PiCOLECO): the hardware, the
-  original firmware and menu, and the title screen this fork keeps. More about the original on the
+  original firmware and menu. More about the original on the
   [AtariAge forum](https://forums.atariage.com/topic/366660-picoleco-a-diy-multicart-for-colecovision/).
 * **Robin Edwards** for [A8PicoCart](https://github.com/robinhedwards/A8PicoCart), the source of the
   flash filesystem and USB drive code.
