@@ -151,6 +151,7 @@ int lastpos;
 static volatile int cart_state = CART_NOCONSOLE;
 static bool svc_active = false;
 static volatile int park_go;
+static volatile uint8_t park_quiet;     // core1 leaves the parked console without an answer
 static uint8_t last_park, last_boot;     // what the bus looked like after the last USB park / start
 static uint32_t core1_stack[64];
 
@@ -209,6 +210,126 @@ static uint32_t __not_in_flash("cart") big_mask;
 static uint32_t __not_in_flash("cart") lookup_bank[16]= {
 	0x0,0x4000,0x8000,0xc000,0x10000,0x14000,0x18000,0x1c000,
 	0x20000,0x24000,0x28000,0x2c000,0x30000,0x34000,0x38000,0x3c000};
+
+// MegaCart over 256k (see cart_launch): $8000-$BFFF, the last bank, is in
+// ROM[]; the banked half is read straight from flash, through a table of
+// where each 512 bytes of the file are. Measured on a console: the address is there
+// 145ns before the chip enable, which lasts 560ns, and a flash read takes 216ns.
+// So the byte is worked out as soon as the address is there, and all 4 bytes that a
+// flash read fetches are kept. Assembly, because every cycle counts (4.2ns): it takes
+// ~90 from the address to the data, 52 of them the flash, and a cache miss on core0 can
+// hold the flash up for 51 more. The console wants the byte after ~155.
+// (in the service zone, which these ROMs leave alone: see big_clock)
+#define BIG_FIRST  (0x4000 >> 9)                // the first table entry is for $C000
+static void __attribute__((noinline, noreturn, section(".svc_code.big"))) core1_big(void) {
+	register uint32_t sio   __asm__("r1") = SIO_BASE;
+	register uint32_t table __asm__("r4") = (uint32_t)(ROM + BIG_TABLE) - BIG_FIRST * 4;
+	register uint32_t flags __asm__("r7") = FLAG_MASK;
+	register uint32_t data  __asm__("r0") = DATA_PIN_MASK;
+	register uint32_t hot   __asm__("r2") = (big_mask >= MEGA_SIZE / 0x4000 ? BIG_HOT : MEGA_HOT) >> 2;
+	register uint32_t mask  __asm__("r3") = big_mask;
+	register uint32_t rom   __asm__("r5") = (uint32_t)ROM;
+	__asm__ volatile (
+		".syntax unified            \n"
+		// r0 pins  r1 SIO  r4 table of the bank  r5 address / 4 of the word in r6  r7 chip enables
+		"	mov  r8, r0             \n"     // data pins
+		"	mov  r9, r2             \n"     // first address / 4 that selects a bank
+		"	mov  r10, r3            \n"     // banks - 1
+		"	mov  r11, r5            \n"     // ROM[]
+		"	mov  lr, r4             \n"     // table of bank 0
+		"	movs r5, #0             \n"     // (no word yet)
+		"	b    1f                 \n"
+
+		"8:	str  r3, [r1, %[oeclr]] \n"     // the console has let go
+		"1:	ldr  r0, [r1, %[in]]    \n"
+		"	lsls r2, r0, #17        \n"
+		"	bpl  4f                 \n"
+		"	lsrs r2, r2, #19        \n"
+		"	cmp  r2, r9             \n"
+		"	bhs  5f                 \n"
+		"	cmp  r2, r5             \n"
+		"	beq  2f                 \n"
+		// another 4 bytes: table[address / 512] + address % 512
+		"	lsrs r3, r2, #7         \n"
+		"	lsls r3, r3, #2         \n"
+		"	ldr  r3, [r4, r3]       \n"
+		"	lsls r5, r2, #25        \n"
+		"	lsrs r5, r5, #23        \n"
+		"	ldr  r6, [r1, %[in]]    \n"
+		"	eors r6, r0             \n"
+		"	lsls r6, r6, #17        \n"
+		"	bne  7f                 \n"     // the address was still changing
+		"	ldr  r6, [r3, r5]       \n"
+		"	mov  r5, r2             \n"
+		// the byte
+		"2:	lsls r2, r0, #30        \n"
+		"	lsrs r2, r2, #27        \n"
+		"	mov  r3, r6             \n"
+		"	lsrs r3, r2             \n"
+		"	lsls r3, r3, #24        \n"
+		"	lsrs r3, r3, #8         \n"
+		"3:	str  r3, [r1, %[out]]   \n"     // (the data pins are the only outputs)
+		"	mov  r3, r8             \n"
+		"	ldr  r2, [r1, %[in]]    \n"
+		"	mvns r2, r2             \n"
+		"	tst  r2, r7             \n"
+		"	beq  6f                 \n"
+		"9:	str  r3, [r1, %[oeset]] \n"
+		// until the address or the chip enable goes
+		"0:	ldr  r2, [r1, %[in]]    \n"
+		"	eors r2, r0             \n"
+		"	lsls r2, r2, #17        \n"
+		"	bne  8b                 \n"
+		"	ldr  r2, [r1, %[in]]    \n"
+		"	mvns r2, r2             \n"
+		"	tst  r2, r7             \n"
+		"	bne  0b                 \n"
+		"	b    8b                 \n"
+
+		// not selected yet
+		"6:	ldr  r2, [r1, %[in]]    \n"
+		"	eors r2, r0             \n"
+		"	lsls r2, r2, #17        \n"
+		"	bne  1b                 \n"
+		"	ldr  r2, [r1, %[in]]    \n"
+		"	mvns r2, r2             \n"
+		"	tst  r2, r7             \n"
+		"	beq  6b                 \n"
+		"	b    9b                 \n"
+
+		// $8000-$BFFF: the fixed bank
+		"4:	lsls r2, r0, #18        \n"
+		"	lsrs r2, r2, #18        \n"
+		"	mov  r3, r11            \n"
+		"	ldrb r3, [r3, r2]       \n"
+		"	lsls r3, r3, #16        \n"
+		"	b    3b                 \n"
+
+		// a bank, once it is selected
+		"5:	ldr  r2, [r1, %[in]]    \n"
+		"	eors r2, r0             \n"
+		"	lsls r2, r2, #17        \n"
+		"	bne  1b                 \n"
+		"	ldr  r2, [r1, %[in]]    \n"
+		"	mvns r2, r2             \n"
+		"	tst  r2, r7             \n"
+		"	beq  5b                 \n"
+		"	mov  r4, r10            \n"
+		"	ands r4, r0             \n"
+		"	lsls r4, r4, #7         \n"     // 32 table entries to a 16k bank
+		"	add  r4, lr             \n"
+		"5:	ldr  r2, [r1, %[in]]    \n"
+		"	eors r2, r0             \n"
+		"	lsls r2, r2, #17        \n"
+		"	beq  5b                 \n"
+		"7:	movs r5, #0             \n"     // forget the word
+		"	b    1b                 \n"
+		: "+r" (sio), "+r" (table), "+r" (flags), "+r" (data), "+r" (hot), "+r" (mask), "+r" (rom)
+		: [in] "I" (SIO_GPIO_IN_OFFSET), [out] "I" (SIO_GPIO_OUT_OFFSET),
+		  [oeset] "I" (SIO_GPIO_OE_SET_OFFSET), [oeclr] "I" (SIO_GPIO_OE_CLR_OFFSET)
+		: "r6", "r8", "r9", "r10", "r11", "lr", "cc", "memory");
+	__builtin_unreachable();
+}
 
 static void __not_in_flash_func(core1_serve)(void) {
     uint32_t addr;
@@ -306,41 +427,7 @@ static void __not_in_flash_func(core1_serve)(void) {
 	  }	
 	}
     } else if (bankswitch==6) {
-	// MegaCart over 256k (see cart_launch_big): $8000-$BFFF, the last bank, is in
-	// ROM[]; the banked half is read straight from flash, through a table of
-	// where each 512 bytes of the file are.
-	const uint8_t **tbl = (const uint8_t **)(ROM + BIG_TABLE);
-	const uint8_t **bt = tbl;
-	uint32_t mask = big_mask, hot = mask >= MEGA_SIZE / 0x4000 ? BIG_HOT : MEGA_HOT, fetched = 0, driving = 0, val = 0xFF;
-	while (1) {
-		pins=gpio_get_all();
-		addr = (pins & BUS_PIN_MASK);
-		if ((pins & FLAG_MASK)==FLAG_MASK) {
-			if (driving) { SET_DATA_MODE_IN; driving = 0; }
-			continue;
-		}
-		// Selected: keep the byte for the address that is there now on the bus
-		// until the console lets go.
-		uint32_t d;
-		if (addr<0x4000) {
-			d = ROM[addr];
-		} else if (addr>=hot) {
-			bt = tbl + ((addr & mask) << 5);        // 32 table entries to a 16k bank
-			fetched = 0;
-			if (driving) { SET_DATA_MODE_IN; driving = 0; }
-			continue;
-		} else {
-			// (not through the XIP cache: every flash read is a fetch, so do it once)
-			if (addr!=fetched) {
-				uint32_t a = addr - 0x4000;
-				val = bt[a>>9][a&511];
-				fetched = addr;
-			}
-			d = val;
-		}
-		gpio_put_masked(DATA_PIN_MASK,d<<16);
-		if (!driving) { SET_DATA_MODE_OUT; driving = 1; }
-	}
+	core1_big();
     } else if (bankswitch==3) {
 	  while (1) {
 		bank=1;
@@ -383,25 +470,30 @@ void core1_main(void) {
  else. Whatever the game was doing, its next opcode fetch from the cartridge
  restarts the BIOS, which finds the $55,$AA header and jumps straight into the
  stub: interrupts off, VDP interrupt off + screen blanked, sound off, then it
- spins on a JP to itself at PARK_LOOP. ROM[] is not used at all meanwhile, so
- it can be reloaded at leisure.
+ waits in a loop in its own RAM for PARK_GO at PARK_LOOP. ROM[] is not used at
+ all meanwhile, so it can be reloaded at leisure.
 
- To start the new ROM core0 sets park_go. The CV is fetching the JP from us, so
- we answer every cartridge read with $C7 for a few microseconds: the next
- opcode fetch (at most 10 T-states = 2.8us away) is a RST 0. The BIOS then needs
- at least LD SP,nn + JP nn + the start of LD HL,($8000) = ~10us before it
- reads the cartridge header, by which time (6us) we are serving the ROM.
+ To start the new ROM core0 sets park_go and core1 answers with PARK_GO. The CV
+ then does a RST 0, and the BIOS reads the cartridge header 61 T-states = 17us
+ after that answer, by which time we are serving the ROM. The CV looks every
+ 35 T-states = 9.8us and can miss the first answer, so it gets PARK_GO for longer
+ than that. Any other read until then gets a RST 0 ($C7).
  No bus contention is involved in either direction.
 */
-#define PARK_LOOP 0x48
-static uint8_t __not_in_flash("cart") park_img[PARK_LOOP + 3] = {
+#define PARK_LOOP 0x61          // what the console reads while it waits...
+#define PARK_GO   0x5A          // ...for this value
+#define PARK_GO_US 13           // how long it is there
+static uint8_t __not_in_flash("cart") park_img[PARK_LOOP + 1] = {
 	0x55, 0xAA,                 // $8000 header: start right away, no logo screen
 	0,0,0,0,0,0,0,0,
 	0x24, 0x80,                 // $800A start address = $8024
-	0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,     // $800C RST vectors
+	0xC3, 0x24, 0x80,           // $800C JP $8024, for a console that has lost its BIOS: see below
+	0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,     // $800F RST vectors
 	0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,0xC7,
 	0xC7,0xC7,0xC7,             // $8021 NMI vector
 	0xF3,                       // $8024 DI
+	0x3E, 0x0F, 0xD3, 0x7F,     //       LD A,$0F / OUT ($7F),A   BIOS in, in case a crash has put the RAM of a
+	                            //       Super Game Module there: the CPU then runs on into $8000
 	0xDB, 0xBF,                 //       IN A,($BF)     VDP status: clear int, reset the control latch
 	0x3E, 0xC0, 0xD3, 0xBF,     //       R50 = $C0: the menu leaves an F18A / PICO9918 unlocked and in
 	0x3E, 0xB2, 0xD3, 0xBF,     //       80 columns; this puts its registers back and locks it, and
@@ -413,8 +505,16 @@ static uint8_t __not_in_flash("cart") park_img[PARK_LOOP + 3] = {
 	0x3E, 0xBF, 0xD3, 0xFF,
 	0x3E, 0xDF, 0xD3, 0xFF,
 	0x3E, 0xFF, 0xD3, 0xFF,
-	0x00,                       // $8047 NOP
-	0xC3, PARK_LOOP, 0x80,      // $8048 JP $8048
+	0x21, 0x59, 0x80,           // $804B LD HL,$8059     wait in the console's RAM
+	0x11, 0x00, 0x70,           //       LD DE,$7000
+	0x01, 0x08, 0x00,           //       LD BC,8
+	0xED, 0xB0,                 //       LDIR
+	0xC3, 0x00, 0x70,           //       JP $7000
+	0x3A, PARK_LOOP, 0x80,      // $8059 LD A,($8000+PARK_LOOP)
+	0xFE, PARK_GO,              //       CP PARK_GO
+	0x20, 0xF9,                 //       JR NZ,$7000
+	0xC7,                       //       RST 0
+	0x00,                       // $8061 (PARK_LOOP)
 };
 
 static void __not_in_flash_func(core1_park)(void) {
@@ -426,6 +526,7 @@ static void __not_in_flash_func(core1_park)(void) {
     SET_DATA_MODE_IN;
 
     while (!park_go) {
+		if (park_quiet) continue;
 		pins=gpio_get_all();
 		if (((pins & FLAG_MASK)>>FCE0_PIN)!=0b1111) {
 			addr = (pins & BUS_PIN_MASK);
@@ -436,18 +537,18 @@ static void __not_in_flash_func(core1_park)(void) {
 			SET_DATA_MODE_IN;
 		}
     }
-    // go: RST 0 on every cartridge read for 5-6us from the first one, then the ROM
+    // go: PARK_GO, and RST 0 on any other read, for PARK_GO_US from the first one, then the ROM
     t0 = timer_hw->timerawl;
     while (1) {
 		pins=gpio_get_all();
 		if (((pins & FLAG_MASK)>>FCE0_PIN)!=0b1111) {
 			SET_DATA_MODE_OUT;
-			gpio_put_masked(DATA_PIN_MASK,0xC7<<16);
+			gpio_put_masked(DATA_PIN_MASK,((pins & BUS_PIN_MASK)==PARK_LOOP ? PARK_GO : 0xC7)<<16);
 			SET_DATA_MODE_IN;
 			if (!started) { started=1; t0 = timer_hw->timerawl; }
 		}
 		now = timer_hw->timerawl;
-		if (started) { if ((now - t0) >= 6) break; }
+		if (started) { if ((now - t0) >= PARK_GO_US) break; }
 		else if ((now - t0) >= 100000) break;       // nobody is reading the cartridge
     }
     core1_serve();
@@ -1699,6 +1800,10 @@ static void big_clock(bool on) {
 	if (on == big_fast) return;
 	// flash_clkdiv lives in the service zone; a ROM may have been loaded over it
 	if (!svc_active) memcpy(__svc_code_start__, __svc_code_source__, __svc_code_end__ - __svc_code_start__);
+	// core1 runs slowly while the clock changes: its answers would come so late that
+	// they upset the console's next read, and no answer is as good as "not yet"
+	park_quiet = 1;
+	busy_wait_us_32(2);
 	if (on) {
 		set_sys_clock_khz(240000, false);
 		flash_clkdiv(2);
@@ -1706,6 +1811,7 @@ static void big_clock(bool on) {
 		flash_clkdiv(PICO_FLASH_SPI_CLKDIV);
 		set_sys_clock_khz(270000, false);
 	}
+	park_quiet = 0;
 	big_fast = on;
 }
 
