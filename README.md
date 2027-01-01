@@ -27,8 +27,8 @@ The menu pictures are from an emulator running the real menu program; the title 
 
 ## What is different from PiCOLECO
 
-* **ROMs up to 1M**: plain ROMs up to 32K, MegaCart ROMs of 64K, 128K and 256K, and 16K-banked ROMs
-  that start with a cartridge header, from the Pico's memory; 512K and 1M MegaCarts from flash.
+* **ROMs up to 4M**: plain ROMs up to 32K, MegaCart ROMs of 64K, 128K and 256K, and 16K-banked ROMs
+  that start with a cartridge header, from the Pico's memory; 512K to 4M MegaCarts from flash.
 * **USB while in the console.** The cart is a 15 MB drive and a serial port on the PC at the same time,
   with the ColecoVision powered and running. No more pulling the cart to change its ROMs.
 * **Control from the PC**: upload a ROM into RAM and run it, start a stored ROM, reset the console,
@@ -117,7 +117,7 @@ the next time the menu starts.
     title=off           no title screen
     sgm_scan=off        do not check each page's ROMs for SGM use
     extensions=off      list names without .rom, .col, .bin
-    big_roms=off        do not run 512K and 1M MegaCart ROMs (see below)
+    big_roms=off        do not run 512K to 4M MegaCart ROMs (see below)
     key1=Games/x.rom    keypad 1 starts that ROM; key0 to key9, key* and key# are available
 
 A key with a ROM works from the title screen and from the menu. Held down at power on, it starts the
@@ -127,13 +127,16 @@ ROM as soon as the cart is up. Lines that are not settings are ignored, so `#` c
 
 The method is from [mvancopp1's fork](https://github.com/mvancopp1/PiCOLECO) of PiCOLECO.
 
-On unless `big_roms=off` is set. A 512K or 1M MegaCart ROM does not fit in the Pico's memory, so it is
+On unless `big_roms=off` is set. A MegaCart ROM of 512K, 1M, 2M or 4M does not fit in the Pico's memory, so it is
 read from the flash chip while it runs. For that the cart runs the flash chip at 120 MHz, faster than
 this firmware otherwise does, which has only been checked on one cart. Such a ROM takes a second
 or two longer to start with a PC connected, while the cart waits until it can leave the flash chip
 to the game. USB keeps working. A kind of command the cart has not handled since the ROM started
 can cost the game a late read or two; the control panel's regular status checks do not. ROMs of
 256K and less are not affected by the setting.
+
+A MegaCart's banks are selected at `$FFC0-$FFFF`, which is enough for 1M. 2M and 4M ROMs select theirs
+at `$FF00-$FFFF`, as in mvancopp1's firmware.
 
 ## From the PC
 
@@ -208,7 +211,7 @@ described under MENU PROTOCOL in `coleco_cart.c`.
 * **Oscar Toledo G.** for [CVBasic](https://nanochess.org/), in which the menu is written.
 * **mvancopp1**, whose [fork](https://github.com/mvancopp1/PiCOLECO) of PiCOLECO showed how to run
   ROMs too big for the Pico's memory: straight from flash, through a table of where each piece of
-  the file is. The `big_roms` setting here follows that method. That fork goes further, with ROMs
-  up to 4M, save files and more.
+  the file is. The `big_roms` setting here follows that method. That fork goes further, with
+  save files and more.
 
 ![PiCOLECO](Pictures/picocv3.jpg)

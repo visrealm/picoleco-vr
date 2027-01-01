@@ -198,7 +198,13 @@ void error(int numblink){
 // be) so that entering core1_serve() never has to touch flash.
 // MegaCarts over 256k: the table of flash addresses sits in ROM[] above the fixed bank
 #define BIG_TABLE 0x4000
-#define BIG_MAX   (1024 * 1024)     // 64 banks: all that $FFC0-$FFFF can select
+#define BIG_MIN   (512 * 1024)
+#define BIG_MAX   (4096 * 1024)
+// The addresses that select a bank, from $8000: 64 banks is all that $FFC0-$FFFF can.
+// 2M and 4M use $FF00-$FFFF, as in mvancopp1's PiCOLECO
+#define MEGA_SIZE (1024 * 1024)
+#define MEGA_HOT  0x7fc0
+#define BIG_HOT   0x7f00
 static uint32_t __not_in_flash("cart") big_mask;
 static uint32_t __not_in_flash("cart") lookup_bank[16]= {
 	0x0,0x4000,0x8000,0xc000,0x10000,0x14000,0x18000,0x1c000,
@@ -305,7 +311,7 @@ static void __not_in_flash_func(core1_serve)(void) {
 	// where each 512 bytes of the file are.
 	const uint8_t **tbl = (const uint8_t **)(ROM + BIG_TABLE);
 	const uint8_t **bt = tbl;
-	uint32_t mask = big_mask, fetched = 0, driving = 0, val = 0xFF;
+	uint32_t mask = big_mask, hot = mask >= MEGA_SIZE / 0x4000 ? BIG_HOT : MEGA_HOT, fetched = 0, driving = 0, val = 0xFF;
 	while (1) {
 		pins=gpio_get_all();
 		addr = (pins & BUS_PIN_MASK);
@@ -318,7 +324,7 @@ static void __not_in_flash_func(core1_serve)(void) {
 		uint32_t d;
 		if (addr<0x4000) {
 			d = ROM[addr];
-		} else if (addr>=0x7fc0) {
+		} else if (addr>=hot) {
 			bt = tbl + ((addr & mask) << 5);        // 32 table entries to a 16k bank
 			fetched = 0;
 			if (driving) { SET_DATA_MODE_IN; driving = 0; }
@@ -715,9 +721,9 @@ static uint32_t free_kb;            // free space on the cart, from the last lis
 SVC_BSS static FATFS probe_fs;
 SVC_BSS static FIL probe_fil;
 
-// A ROM over 256k that can be run from flash: a 512k or 1M MegaCart (unless big_roms=off)
+// A ROM over 256k that can be run from flash: a MegaCart of 512k, 1M, 2M or 4M (unless big_roms=off)
 static bool big_ok(uint32_t size) {
-	return !(menu_opts & OPT_NOBIG) && (size == 512 * 1024 || size == BIG_MAX);
+	return !(menu_opts & OPT_NOBIG) && size >= BIG_MIN && size <= BIG_MAX && !(size & (size - 1));
 }
 static void put_field(unsigned char *d, const char *s, int n) {
 	int i = 0;
@@ -951,7 +957,7 @@ static void scan_step(void) {
 //   title=off         no title screen
 //   sgm_scan=off      do not look through each page's ROMs for SGM use
 //   extensions=off    list names without .rom / .col / .bin
-//   big_roms=off      no MegaCarts of 512k and 1M (they are served from flash)
+//   big_roms=off      no MegaCarts of 512k to 4M (they are served from flash)
 //   key1=Games/x.rom  keypad 1 (also 0-9, * and #) starts that ROM, from the title or the menu
 // Anything else is ignored (so # starts a comment).
 static bool cfg_stale = true;
@@ -1217,7 +1223,7 @@ int LoadGame(){
 		return 0;
 	}
 	if (entry->size > ROM_SIZE && !big_ok(entry->size)) {
-		menu_msg = (menu_opts & OPT_NOBIG) ? "TOO BIG (256K MAX)" : "NOT A 512K OR 1M MEGACART";
+		menu_msg = (menu_opts & OPT_NOBIG) ? "TOO BIG (256K MAX)" : "NOT 512K, 1M, 2M OR 4M";
 		return 0;
 	}
 	// open by the 8.3 name: it always fits
