@@ -128,6 +128,36 @@ int main(void) {
     CHECK(verify("MEGA128.ROM", 2, 131072));
     CHECK(!verify("GAME32.ROM", 1, 32768));
 
+    // --- a PC left the volume marked dirty (as Windows does): cleared on the next mount ---
+    {
+        FATFS fs; uint8_t s[512];
+        memset(&fs_map, 0, sizeof fs_map);
+        memset(used_bitmap, 0, 3840);
+        CHECK(mount_fatfs_disk());
+        CHECK(f_mount(&fs, "", 1) == FR_OK);
+        CHECK(fs.fs_type == FS_FAT16);
+        LBA_t vb = fs.volbase, fb = fs.fatbase;
+        f_mount(0, "", 1);
+        fatfs_disk_read(s, vb, 1); s[0x25] |= 0x01; fatfs_disk_write(s, vb, 1);
+        fatfs_disk_read(s, fb, 1); s[3] &= 0x7F;    fatfs_disk_write(s, fb, 1);
+        detach_fatfs_disk();
+        memset(&fs_map, 0, sizeof fs_map);
+        memset(used_bitmap, 0, 3840);
+        CHECK(mount_fatfs_disk());
+        fatfs_disk_read(s, vb, 1); CHECK(!(s[0x25] & 0x01));
+        fatfs_disk_read(s, fb, 1); CHECK(s[3] & 0x80);
+        CHECK(!flash_fs_dirty());
+        // already clean: mounting again writes nothing
+        unsigned e = erases, p = programs;
+        detach_fatfs_disk();
+        memset(&fs_map, 0, sizeof fs_map);
+        memset(used_bitmap, 0, 3840);
+        CHECK(mount_fatfs_disk());
+        CHECK(e == erases && p == programs);
+        CHECK(verify("NEW.ROM", 5, 65536));
+        detach_fatfs_disk();
+    }
+
     // --- churn: fill/rewrite enough to force sector reuse (erase-with-copy path) ---
     memset(&fs_map, 0, sizeof fs_map);
     memset(used_bitmap, 0, 3840);
